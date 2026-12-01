@@ -31,19 +31,20 @@ Copy `frontend/.env.example` to that file and fill in the values from Firebase
 Console. In Firebase Console, enable **Email/Password** as a sign-in provider
 and add your deployment domain under Authentication's authorized domains.
 
-## Local PostgreSQL onboarding
+## PostgreSQL onboarding
 
 Firebase Authentication manages email/password accounts. Passwords are never
 sent to PostgreSQL; admin profiles and hotel onboarding records are stored in
-the local PostgreSQL database through the Express API. The frontend does not
-use Firestore.
+PostgreSQL through the Express API. The frontend does not use Firestore.
+
+For local development:
 
 1. Install PostgreSQL and create a local database, for example:
    `psql -U postgres -h 127.0.0.1 -c "CREATE DATABASE hotel_management;"`.
 2. Copy `backend/.env.example` to `backend/.env`, then set `DATABASE_URL` to
-   your local PostgreSQL credentials and `FIREBASE_PROJECT_ID` to the project
-   used by the frontend Firebase authentication configuration. URL-encode special
-   characters in the database password.
+   your local PostgreSQL credentials. Set `FIREBASE_PROJECT_ID` to the project
+   used by the frontend Firebase authentication configuration. URL-encode
+   special characters in the database password.
 3. Configure `frontend/.env.local` as described above.
 4. Start the API with `npm --prefix backend start`. On startup it creates the
    required `admin_users`, `hotels`, `rooms`, and `bookings` tables if they do not exist. The API
@@ -54,6 +55,23 @@ use Firestore.
 The admin profile and its primary hotel are saved in PostgreSQL, with hotel
 creation/update and the primary-hotel link committed in one database
 transaction. Never commit `backend/.env` or `frontend/.env.local`.
+
+## Production PostgreSQL with Neon
+
+1. Create a Neon project and database, then copy its PostgreSQL connection
+   string. Use the pooled connection string when deploying an API that may open
+   multiple instances.
+2. In the backend hosting provider's secret/environment-variable settings, set
+   `DATABASE_URL` to that connection string. Keep Neon's `sslmode=require`
+   parameter, URL-encode special characters in the password, and do not put the
+   production URL in source control or frontend environment variables.
+3. Set `FIREBASE_PROJECT_ID` in the same backend environment. Deploy the
+   `backend` directory with `npm start` (or `npm --prefix backend start` from
+   the repository root). The API uses `DATABASE_URL` for Neon and creates the
+   required tables during startup; the Neon database role must be permitted to
+   create and alter these tables in the `public` schema.
+4. After deployment, check `https://<your-api-host>/api/health`. A successful
+   response includes `"database":"connected"`.
 
 ## Feature workflow
 

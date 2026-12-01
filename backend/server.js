@@ -145,8 +145,8 @@ const bookingSelect = `SELECT
   booking.checked_in_at,
   booking.checked_out_at,
   booking.created_at
-FROM bookings AS booking
-JOIN rooms AS room
+FROM public.bookings AS booking
+JOIN public.rooms AS room
   ON room.id = booking.room_id
   AND room.hotel_id = booking.hotel_id`
 
@@ -164,8 +164,8 @@ app.get('/api/rooms', requireFirebaseUser, async (req, res) => {
   try {
     const hotelResult = await pool.query(
       `SELECT hotel.id::text AS hotel_id, hotel.name, hotel.city
-       FROM admin_users AS admin
-       JOIN hotels AS hotel
+       FROM public.admin_users AS admin
+       JOIN public.hotels AS hotel
          ON hotel.id = admin.primary_hotel_id
          AND hotel.owner_uid = admin.firebase_uid
        WHERE admin.firebase_uid = $1`,
@@ -180,7 +180,7 @@ app.get('/api/rooms', requireFirebaseUser, async (req, res) => {
 
     const roomsResult = await pool.query(
       `SELECT id::text, room_number, room_type, capacity, nightly_rate, status
-       FROM rooms
+       FROM public.rooms
        WHERE hotel_id = $1
        ORDER BY room_number`,
       [hotel.hotel_id],
@@ -226,8 +226,8 @@ app.post('/api/rooms', requireFirebaseUser, async (req, res) => {
   try {
     const hotelResult = await pool.query(
       `SELECT hotel.id::text AS hotel_id
-       FROM admin_users AS admin
-       JOIN hotels AS hotel
+       FROM public.admin_users AS admin
+       JOIN public.hotels AS hotel
          ON hotel.id = admin.primary_hotel_id
          AND hotel.owner_uid = admin.firebase_uid
        WHERE admin.firebase_uid = $1`,
@@ -241,7 +241,7 @@ app.post('/api/rooms', requireFirebaseUser, async (req, res) => {
     }
 
     const roomResult = await pool.query(
-      `INSERT INTO rooms (hotel_id, room_number, room_type, capacity, nightly_rate)
+      `INSERT INTO public.rooms (hotel_id, room_number, room_type, capacity, nightly_rate)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id::text, room_number, room_type, capacity, nightly_rate, status`,
       [hotel.hotel_id, roomNumber, roomType, capacity, nightlyRate],
@@ -263,10 +263,10 @@ app.get('/api/bookings', requireFirebaseUser, async (req, res) => {
   try {
     const result = await pool.query(
       `${bookingSelect}
-       JOIN hotels AS hotel
+       JOIN public.hotels AS hotel
          ON hotel.id = booking.hotel_id
          AND hotel.owner_uid = $1
-       JOIN admin_users AS admin
+       JOIN public.admin_users AS admin
          ON admin.firebase_uid = $1
          AND admin.primary_hotel_id = hotel.id
        ORDER BY booking.check_in_date, booking.created_at DESC`,
@@ -325,8 +325,8 @@ app.post('/api/bookings', requireFirebaseUser, async (req, res) => {
     await client.query('BEGIN')
     const hotelResult = await client.query(
       `SELECT hotel.id::text AS hotel_id
-       FROM admin_users AS admin
-       JOIN hotels AS hotel
+       FROM public.admin_users AS admin
+       JOIN public.hotels AS hotel
          ON hotel.id = admin.primary_hotel_id
          AND hotel.owner_uid = admin.firebase_uid
        WHERE admin.firebase_uid = $1`,
@@ -340,7 +340,7 @@ app.post('/api/bookings', requireFirebaseUser, async (req, res) => {
 
     const roomResult = await client.query(
       `SELECT id::text, capacity, nightly_rate, status
-       FROM rooms
+       FROM public.rooms
        WHERE id = $1 AND hotel_id = $2
        FOR UPDATE`,
       [roomId, hotel.hotel_id],
@@ -361,7 +361,7 @@ app.post('/api/bookings', requireFirebaseUser, async (req, res) => {
 
     const overlapResult = await client.query(
       `SELECT id
-       FROM bookings
+       FROM public.bookings
        WHERE room_id = $1
          AND status <> 'Cancelled'
          AND COALESCE(checked_in_at::date, check_in_date) < $3::date
@@ -378,7 +378,7 @@ app.post('/api/bookings', requireFirebaseUser, async (req, res) => {
     }
 
     const insertResult = await client.query(
-      `INSERT INTO bookings (
+      `INSERT INTO public.bookings (
         hotel_id, room_id, created_by_uid, guest_name, guest_email, guest_phone,
         guest_count, check_in_date, check_out_date, nightly_rate
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -447,14 +447,14 @@ app.patch('/api/bookings/:bookingId/status', requireFirebaseUser, async (req, re
         booking.guest_count, booking.check_in_date::text, booking.check_out_date::text,
         booking.nightly_rate, booking.checked_in_at, booking.checked_out_at,
         booking.created_at, room.room_number, room.room_type, room.status AS room_status
-       FROM bookings AS booking
-       JOIN rooms AS room
+       FROM public.bookings AS booking
+       JOIN public.rooms AS room
          ON room.id = booking.room_id
          AND room.hotel_id = booking.hotel_id
-       JOIN hotels AS hotel
+       JOIN public.hotels AS hotel
          ON hotel.id = booking.hotel_id
          AND hotel.owner_uid = $2
-       JOIN admin_users AS admin
+       JOIN public.admin_users AS admin
          ON admin.firebase_uid = $2
          AND admin.primary_hotel_id = hotel.id
        WHERE booking.id = $1
@@ -478,7 +478,7 @@ app.patch('/api/bookings/:bookingId/status', requireFirebaseUser, async (req, re
 
       const currentStayResult = await client.query(
         `SELECT id
-         FROM bookings
+         FROM public.bookings
          WHERE room_id = $1
            AND id <> $2
            AND status = 'Booked'
@@ -493,13 +493,13 @@ app.patch('/api/bookings/:bookingId/status', requireFirebaseUser, async (req, re
       }
 
       await client.query(
-        `UPDATE bookings
+        `UPDATE public.bookings
          SET status = 'Checked-in', checked_in_at = NOW(), updated_at = NOW()
          WHERE id = $1`,
         [bookingId],
       )
       await client.query(
-        `UPDATE rooms SET status = 'Occupied', updated_at = NOW()
+        `UPDATE public.rooms SET status = 'Occupied', updated_at = NOW()
          WHERE id = $1`,
         [booking.room_id],
       )
@@ -509,13 +509,13 @@ app.patch('/api/bookings/:bookingId/status', requireFirebaseUser, async (req, re
       }
 
       await client.query(
-        `UPDATE bookings
+        `UPDATE public.bookings
          SET status = 'Checked-out', checked_out_at = NOW(), updated_at = NOW()
          WHERE id = $1`,
         [bookingId],
       )
       await client.query(
-        `UPDATE rooms SET status = 'Available', updated_at = NOW()
+        `UPDATE public.rooms SET status = 'Available', updated_at = NOW()
          WHERE id = $1`,
         [booking.room_id],
       )
@@ -525,7 +525,7 @@ app.patch('/api/bookings/:bookingId/status', requireFirebaseUser, async (req, re
       }
 
       await client.query(
-        `UPDATE bookings SET status = 'Cancelled', updated_at = NOW()
+        `UPDATE public.bookings SET status = 'Cancelled', updated_at = NOW()
          WHERE id = $1`,
         [bookingId],
       )
@@ -571,8 +571,8 @@ app.get('/api/onboarding', requireFirebaseUser, async (req, res) => {
         hotel.region,
         hotel.postal_code,
         hotel.country
-      FROM admin_users AS admin
-      LEFT JOIN hotels AS hotel
+      FROM public.admin_users AS admin
+      LEFT JOIN public.hotels AS hotel
         ON hotel.id = admin.primary_hotel_id
         AND hotel.owner_uid = admin.firebase_uid
       WHERE admin.firebase_uid = $1`,
@@ -603,7 +603,7 @@ app.get('/api/onboarding/profile', requireFirebaseUser, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT full_name, email, role
-       FROM admin_users
+       FROM public.admin_users
        WHERE firebase_uid = $1`,
       [req.firebaseUser.uid],
     )
@@ -647,7 +647,7 @@ app.put('/api/onboarding/profile', requireFirebaseUser, async (req, res) => {
 
   try {
     await pool.query(
-      `INSERT INTO admin_users (firebase_uid, full_name, email, role)
+      `INSERT INTO public.admin_users (firebase_uid, full_name, email, role)
        VALUES ($1, $2, $3, $4)
        ON CONFLICT (firebase_uid) DO UPDATE SET
          full_name = EXCLUDED.full_name,
@@ -711,7 +711,7 @@ app.put('/api/onboarding/hotel', requireFirebaseUser, async (req, res) => {
   try {
     await client.query('BEGIN')
     const adminResult = await client.query(
-      'SELECT firebase_uid FROM admin_users WHERE firebase_uid = $1 FOR UPDATE',
+      'SELECT firebase_uid FROM public.admin_users WHERE firebase_uid = $1 FOR UPDATE',
       [req.firebaseUser.uid],
     )
 
@@ -722,7 +722,7 @@ app.put('/api/onboarding/hotel', requireFirebaseUser, async (req, res) => {
     let result
     if (hotelId) {
       result = await client.query(
-        `UPDATE hotels SET
+        `UPDATE public.hotels SET
           name = $3,
           property_type = $4,
           street_address = $5,
@@ -751,7 +751,7 @@ app.put('/api/onboarding/hotel', requireFirebaseUser, async (req, res) => {
       }
     } else {
       result = await client.query(
-        `INSERT INTO hotels (
+        `INSERT INTO public.hotels (
           owner_uid, name, property_type, street_address, city, region, postal_code, country
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         RETURNING id::text`,
@@ -770,7 +770,7 @@ app.put('/api/onboarding/hotel', requireFirebaseUser, async (req, res) => {
 
     const savedHotelId = result.rows[0].id
     await client.query(
-      `UPDATE admin_users
+      `UPDATE public.admin_users
        SET primary_hotel_id = $2, updated_at = NOW()
        WHERE firebase_uid = $1`,
       [req.firebaseUser.uid, savedHotelId],
