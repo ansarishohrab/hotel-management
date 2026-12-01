@@ -5,7 +5,7 @@ export class ApiError extends Error {
   }
 }
 
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'https://hotel-management-wlbq.onrender.com/api')
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL)
   .replace(/\/+$/, '')
 
 async function requestApi(user, path, options = {}) {
