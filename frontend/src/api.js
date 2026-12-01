@@ -81,6 +81,13 @@ export function createRoom(user, room) {
   }).then((data) => data.room)
 }
 
+export function updateRoomStatus(user, roomId, status) {
+  return requestApi(user, `/rooms/${roomId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  }).then((data) => data.room)
+}
+
 export function getBookings(user) {
   return requestApi(user, '/bookings').then((data) => data.bookings)
 }

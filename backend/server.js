@@ -259,6 +259,87 @@ app.post('/api/rooms', requireFirebaseUser, async (req, res) => {
   }
 })
 
+app.patch('/api/rooms/:roomId/status', requireFirebaseUser, async (req, res) => {
+  const roomId = req.params.roomId
+  const status = req.body?.status
+  const allowedStatuses = ['Available', 'Cleaning', 'Maintenance']
+
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(roomId)) {
+    res.status(400).json({ error: 'The room ID is invalid.' })
+    return
+  }
+
+  if (!allowedStatuses.includes(status)) {
+    res.status(400).json({ error: 'Choose a valid room status.' })
+    return
+  }
+
+  const client = await pool.connect()
+
+  try {
+    await client.query('BEGIN')
+    const roomResult = await client.query(
+      `SELECT room.id::text, room.status
+       FROM public.rooms AS room
+       JOIN public.hotels AS hotel
+         ON hotel.id = room.hotel_id
+       JOIN public.admin_users AS admin
+         ON admin.primary_hotel_id = hotel.id
+         AND admin.firebase_uid = $2
+       WHERE room.id = $1
+       FOR UPDATE OF room`,
+      [roomId, req.firebaseUser.uid],
+    )
+    const room = roomResult.rows[0]
+
+    if (!room) {
+      throw new HttpError(404, 'That room could not be found for your hotel.')
+    }
+
+    if (room.status === 'Occupied') {
+      throw new HttpError(409, 'A room cannot be updated while a guest is checked in.')
+    }
+
+    const activeStayResult = await client.query(
+      `SELECT 1
+       FROM public.bookings
+       WHERE room_id = $1 AND status = 'Checked-in'
+       LIMIT 1`,
+      [roomId],
+    )
+
+    if (activeStayResult.rowCount > 0) {
+      throw new HttpError(409, 'A room cannot be updated while a guest is checked in.')
+    }
+
+    const updatedRoomResult = await client.query(
+      `UPDATE public.rooms
+       SET status = $2, updated_at = NOW()
+       WHERE id = $1
+       RETURNING id::text, room_number, room_type, capacity, nightly_rate, status`,
+      [roomId, status],
+    )
+    await client.query('COMMIT')
+    res.json({ room: mapRoom(updatedRoomResult.rows[0]) })
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK')
+    } catch (rollbackError) {
+      console.error('PostgreSQL room status transaction rollback failed:', rollbackError)
+    }
+
+    if (error instanceof HttpError) {
+      res.status(error.status).json({ error: error.message })
+      return
+    }
+
+    console.error('Could not update PostgreSQL room status:', error)
+    res.status(500).json({ error: 'Could not update the room status.' })
+  } finally {
+    client.release()
+  }
+})
+
 app.get('/api/bookings', requireFirebaseUser, async (req, res) => {
   try {
     const result = await pool.query(
@@ -515,7 +596,7 @@ app.patch('/api/bookings/:bookingId/status', requireFirebaseUser, async (req, re
         [bookingId],
       )
       await client.query(
-        `UPDATE public.rooms SET status = 'Available', updated_at = NOW()
+        `UPDATE public.rooms SET status = 'Cleaning', updated_at = NOW()
          WHERE id = $1`,
         [booking.room_id],
       )

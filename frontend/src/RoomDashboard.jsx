@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { createRoom, getRooms } from './api'
+import { createRoom, getRooms, updateRoomStatus } from './api'
 import ReservationManager from './ReservationManager'
 import './RoomDashboard.css'
 
@@ -10,7 +10,7 @@ const initialRoomForm = {
   nightlyRate: '',
 }
 
-const roomFilters = ['All rooms', 'Available', 'Occupied', 'Cleaning', 'Maintenance']
+const roomFilters = ['All rooms', 'Available', 'Occupied', 'Needs attention', 'Cleaning', 'Maintenance']
 
 function getErrorMessage(error, fallback) {
   return error instanceof Error ? error.message : fallback
@@ -66,6 +66,8 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
   const [roomForm, setRoomForm] = useState(initialRoomForm)
   const [formError, setFormError] = useState('')
   const [isSavingRoom, setIsSavingRoom] = useState(false)
+  const [statusUpdateError, setStatusUpdateError] = useState('')
+  const [updatingRoomId, setUpdatingRoomId] = useState('')
 
   const currency = hotel.country === 'United States' ? 'USD' : 'INR'
   const locale = currency === 'USD' ? 'en-US' : 'en-IN'
@@ -125,7 +127,10 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
     const query = search.trim().toLowerCase()
 
     return rooms.filter((room) => {
-      const matchesStatus = activeFilter === 'All rooms' || room.status === activeFilter
+      const matchesStatus = activeFilter === 'All rooms'
+        || (activeFilter === 'Needs attention'
+          ? ['Cleaning', 'Maintenance'].includes(room.status)
+          : room.status === activeFilter)
       const matchesSearch = !query
         || room.roomNumber.toLowerCase().includes(query)
         || room.roomType.toLowerCase().includes(query)
@@ -164,6 +169,21 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
       setFormError(getErrorMessage(error, 'Could not save this room. Please try again.'))
     } finally {
       setIsSavingRoom(false)
+    }
+  }
+
+  const handleRoomStatusChange = async (roomId, event) => {
+    const status = event.target.value
+    setStatusUpdateError('')
+    setUpdatingRoomId(roomId)
+
+    try {
+      const updatedRoom = await updateRoomStatus(user, roomId, status)
+      setRooms((current) => current.map((room) => room.id === roomId ? updatedRoom : room))
+    } catch (error) {
+      setStatusUpdateError(getErrorMessage(error, 'Could not update the room status. Please try again.'))
+    } finally {
+      setUpdatingRoomId('')
     }
   }
 
@@ -264,10 +284,15 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
               <span className="stat-icon stat-icon-amber"><RoomIcon name="person" /></span>
               <div><span className="stat-label">Occupied</span><strong>{roomCounts.occupied}</strong><small>{roomCounts.total ? Math.round((roomCounts.occupied / roomCounts.total) * 100) : 0}% occupancy</small></div>
             </article>
-            <article className="room-stat-card">
+            <button
+              className="room-stat-card room-stat-action"
+              type="button"
+              onClick={() => setActiveFilter('Needs attention')}
+              aria-pressed={activeFilter === 'Needs attention'}
+            >
               <span className="stat-icon stat-icon-rose"><span className="attention-dot" /></span>
               <div><span className="stat-label">Needs attention</span><strong>{roomCounts.attention}</strong><small>Cleaning or maintenance</small></div>
-            </article>
+            </button>
           </div>
 
           <section className="rooms-panel" aria-labelledby="room-list-title">
@@ -294,7 +319,9 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
                     aria-pressed={activeFilter === filter}
                   >
                     {filter}
-                    {filter === 'All rooms' && <span>{roomCounts.total}</span>}
+                    {(filter === 'All rooms' || filter === 'Needs attention') && (
+                      <span>{filter === 'All rooms' ? roomCounts.total : roomCounts.attention}</span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -310,6 +337,8 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
                 <kbd>/</kbd>
               </label>
             </div>
+
+            {statusUpdateError && <p className="room-message room-error room-status-error" role="alert">{statusUpdateError}</p>}
 
             {loadError ? (
               <div className="room-message room-error" role="alert">
@@ -355,7 +384,22 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
                         <td><span className="room-type">{room.roomType}</span></td>
                         <td><span className="guest-count"><RoomIcon name="person" />{room.capacity}</span></td>
                         <td><span className="room-rate">{formatRate(room.nightlyRate)}<small> / night</small></span></td>
-                        <td><span className={`room-status status-${room.status.toLowerCase()}`}><i />{room.status}</span></td>
+                        <td>
+                          <span className={`room-status status-${room.status.toLowerCase()}`}><i />{room.status}</span>
+                          <label className="sr-only" htmlFor={`room-status-${room.id}`}>Update status for room {room.roomNumber}</label>
+                          <select
+                            id={`room-status-${room.id}`}
+                            className="room-status-select"
+                            value={room.status}
+                            onChange={(event) => handleRoomStatusChange(room.id, event)}
+                            disabled={room.status === 'Occupied' || updatingRoomId !== ''}
+                          >
+                            {room.status === 'Occupied' && <option value="Occupied">Occupied</option>}
+                            <option value="Available">Available</option>
+                            <option value="Cleaning">Cleaning</option>
+                            <option value="Maintenance">Maintenance</option>
+                          </select>
+                        </td>
                         <td>
                           <button
                             className="room-book-action"

@@ -380,6 +380,26 @@
   box-shadow: 0 2px 8px rgb(34 49 40 / 2%);
 }
 
+.room-stat-action {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.room-stat-action:hover,
+.room-stat-action[aria-pressed='true'] {
+  border-color: #d7b6aa;
+  box-shadow: 0 3px 12px rgb(34 49 40 / 6%);
+}
+
+.room-stat-action:focus-visible {
+  outline: 2px solid #285d4f;
+  outline-offset: 2px;
+}
+
 .stat-icon {
   display: grid;
   width: 33px;
@@ -751,6 +771,24 @@
   background: currentColor;
 }
 
+.room-status-select {
+  display: block;
+  max-width: 116px;
+  margin-top: 5px;
+  padding: 3px 20px 3px 5px;
+  border: 1px solid #e8e9e2;
+  border-radius: 3px;
+  background: #fffefa;
+  color: #647166;
+  font: inherit;
+  font-size: 8px;
+}
+
+.room-status-select:disabled {
+  color: #a0a198;
+  cursor: not-allowed;
+}
+
 .status-available {
   background: #edf4eb;
   color: #5e865d;
@@ -819,6 +857,13 @@
   padding: 20px;
   color: #a6534c;
   text-align: center;
+}
+
+.room-status-error {
+  min-height: 0;
+  justify-content: flex-start;
+  padding: 10px 21px;
+  text-align: left;
 }
 
 .room-error button {

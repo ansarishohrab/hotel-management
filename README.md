@@ -4,8 +4,8 @@ A hotel property-management system, developed one verified feature at a time.
 
 ## Current scaffold
 
-- `frontend/`: React and Vite web client with account onboarding, room inventory, and reservation check-in/check-out management.
-- `backend/`: Express API with authenticated, hotel-scoped room and booking endpoints and `GET /api/health`.
+- `frontend/`: React and Vite web client with account onboarding, room housekeeping statuses, needs-attention filtering, and reservation check-in/check-out management.
+- `backend/`: Express API with authenticated, hotel-scoped room-status and booking endpoints and `GET /api/health`.
 - `docs/`: requirements, architecture, roadmap, backlog, status, decisions, and test strategy.
 
 ## Run locally
