@@ -73,6 +73,26 @@ transaction. Never commit `backend/.env` or `frontend/.env.local`.
 4. After deployment, check `https://<your-api-host>/api/health`. A successful
    response includes `"database":"connected"`.
 
+## Continuous deployment to Render
+
+The `Backend CI and Render deploy` workflow validates backend changes on pull
+requests and deploys after successful pushes to `master`. To configure it:
+
+1. In Render, create or connect a Web Service for this repository on the
+   `master` branch. Set the root directory to `backend`, the build command to
+   `npm ci`, the start command to `npm start`, and the health check path to
+   `/api/health`. Disable Render's automatic Git deploys to avoid duplicate
+   deployments.
+2. Set `DATABASE_URL` and `FIREBASE_PROJECT_ID` in the Render service's
+   environment settings. Do not add these values to GitHub Actions.
+3. Create a deploy hook in the Render service settings. Save its URL as the
+   GitHub repository Actions secret `RENDER_DEPLOY_HOOK_URL` under **Settings >
+   Secrets and variables > Actions**.
+
+The workflow runs `npm ci` and checks `backend/server.js` syntax before
+deploying. Pull requests never receive the deploy-hook secret. A manual run
+from the `master` branch is also available through GitHub Actions.
+
 ## Feature workflow
 
 Use the Copilot prompt commands in `.github/prompts/`:
