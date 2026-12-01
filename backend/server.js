@@ -9,6 +9,12 @@ const { Pool } = require('pg')
 
 const port = Number(process.env.PORT || 3000)
 const projectId = process.env.FIREBASE_PROJECT_ID
+const allowedFrontendOrigins = new Set(
+  (process.env.FRONTEND_ORIGINS || 'http://localhost:5173')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+)
 
 if (!process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL is required. Configure backend/.env for local PostgreSQL.')
@@ -31,6 +37,25 @@ class HttpError extends Error {
     this.status = status
   }
 }
+
+app.use((req, res, next) => {
+  const origin = req.get('origin')
+  if (origin) {
+    res.vary('Origin')
+    if (allowedFrontendOrigins.has(origin)) {
+      res.set('Access-Control-Allow-Origin', origin)
+      res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS')
+      res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type')
+    }
+  }
+
+  if (req.method === 'OPTIONS') {
+    res.sendStatus(origin && allowedFrontendOrigins.has(origin) ? 204 : 403)
+    return
+  }
+
+  next()
+})
 
 app.use(express.json({ limit: '16kb' }))
 

@@ -5,6 +5,9 @@ export class ApiError extends Error {
   }
 }
 
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'https://hotel-management-wlbq.onrender.com/api')
+  .replace(/\/+$/, '')
+
 async function requestApi(user, path, options = {}) {
   if (!user) {
     throw new ApiError('Sign in before accessing your saved setup.')
@@ -14,7 +17,7 @@ async function requestApi(user, path, options = {}) {
   let response
 
   try {
-    response = await fetch(`/api${path}`, {
+    response = await fetch(`${apiBaseUrl}${path}`, {
       ...options,
       headers: {
         ...(options.body ? { 'Content-Type': 'application/json' } : {}),
@@ -24,29 +27,29 @@ async function requestApi(user, path, options = {}) {
     })
   } catch (error) {
     if (error instanceof TypeError) {
-      throw new ApiError('Cannot reach the local API. Start the backend and check its PostgreSQL connection.')
+      throw new ApiError('Cannot reach the API. Check the backend service and your network connection.')
     }
     throw error
   }
 
   if (response.status === 502 || response.status === 504) {
-    throw new ApiError('The local API is offline. Start it with npm --prefix backend start.')
+    throw new ApiError('The API is unavailable. Check the backend service.')
   }
 
   const contentType = response.headers.get('content-type') || ''
   if (!contentType.includes('application/json')) {
-    throw new ApiError(`The local API returned an unexpected response (${response.status}).`)
+    throw new ApiError(`The API returned an unexpected response (${response.status}).`)
   }
 
   let data
   try {
     data = await response.json()
   } catch {
-    throw new ApiError('The local API returned an invalid response.')
+    throw new ApiError('The API returned an invalid response.')
   }
 
   if (!response.ok) {
-    throw new ApiError(data.error || `The local API request failed (${response.status}).`)
+    throw new ApiError(data.error || `The API request failed (${response.status}).`)
   }
 
   return data

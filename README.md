@@ -49,8 +49,10 @@ For local development:
 4. Start the API with `npm --prefix backend start`. On startup it creates the
    required `admin_users`, `hotels`, `rooms`, and `bookings` tables if they do not exist. The API
    verifies Firebase ID tokens before accessing user-owned records.
-5. Start the frontend with `npm --prefix frontend run dev`. Vite proxies `/api`
-   requests to the local API at `http://127.0.0.1:3000`.
+5. Start the frontend with `npm --prefix frontend run dev`. The frontend defaults
+   to the Render API; to use a local backend instead, set
+   `VITE_API_BASE_URL=/api` in `frontend/.env.local`. Vite proxies `/api`
+   requests to `http://127.0.0.1:3000`.
 
 The admin profile and its primary hotel are saved in PostgreSQL, with hotel
 creation/update and the primary-hotel link committed in one database
@@ -84,7 +86,10 @@ requests and deploys after successful pushes to `master`. To configure it:
    `/api/health`. Disable Render's automatic Git deploys to avoid duplicate
    deployments.
 2. Set `DATABASE_URL` and `FIREBASE_PROJECT_ID` in the Render service's
-   environment settings. Do not add these values to GitHub Actions.
+   environment settings. Set `FRONTEND_ORIGINS` to the frontend origin, such as
+   `http://localhost:5173` during local development. If you deploy the
+   frontend, replace it with its origin (or provide a comma-separated list of
+   allowed origins). Do not add database credentials to GitHub Actions.
 3. Create a deploy hook in the Render service settings. Save its URL as the
    GitHub repository Actions secret `RENDER_DEPLOY_HOOK_URL` under **Settings >
    Secrets and variables > Actions**.
