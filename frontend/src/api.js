@@ -91,6 +91,13 @@ export function updateRoomStatus(user, roomId, status) {
   }).then((data) => data.room)
 }
 
+export function logActivity(user, action) {
+  return requestApi(user, '/activity', {
+    method: 'POST',
+    body: JSON.stringify({ action }),
+  })
+}
+
 export function getBookings(user) {
   return requestApi(user, '/bookings').then((data) => data.bookings)
 }

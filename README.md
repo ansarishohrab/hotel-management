@@ -47,7 +47,8 @@ For local development:
    special characters in the database password.
 3. Configure `frontend/.env.local` as described above.
 4. Start the API with `npm --prefix backend start`. On startup it creates the
-   required `admin_users`, `hotels`, `rooms`, and `bookings` tables if they do not exist. The API
+   required `admin_users`, `hotels`, `rooms`, `bookings`, and `activity_logs`
+   tables if they do not exist. The API
    verifies Firebase ID tokens before accessing user-owned records.
 5. Start the frontend with `npm --prefix frontend run dev`. The frontend defaults
    to the Render API; to use a local backend instead, set
@@ -57,6 +58,24 @@ For local development:
 The admin profile and its primary hotel are saved in PostgreSQL, with hotel
 creation/update and the primary-hotel link committed in one database
 transaction. Never commit `backend/.env` or `frontend/.env.local`.
+
+## Activity audit trail
+
+The backend writes successful sign-in, sign-up, and sign-out events, along with
+profile, hotel, room, and booking changes, to `public.activity_logs`. These
+records include the Firebase user ID, action, entity, timestamp, and limited
+change details. Passwords, ID tokens, and guest contact details are not stored.
+Authentication events are reported by the signed-in client; failed sign-in
+attempts are not included.
+
+View recent activity in the Neon SQL Editor:
+
+```sql
+SELECT created_at, actor_uid, action, entity_type, entity_id, details
+FROM public.activity_logs
+ORDER BY created_at DESC
+LIMIT 100;
+```
 
 ## Production PostgreSQL with Neon
 

@@ -84,3 +84,18 @@ CREATE INDEX IF NOT EXISTS bookings_hotel_dates_idx
   ON public.bookings (hotel_id, check_in_date, check_out_date);
 CREATE INDEX IF NOT EXISTS bookings_room_status_idx
   ON public.bookings (room_id, status);
+
+CREATE TABLE IF NOT EXISTS public.activity_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_uid TEXT NOT NULL,
+  action VARCHAR(80) NOT NULL,
+  entity_type VARCHAR(40) NOT NULL,
+  entity_id TEXT,
+  details JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS activity_logs_actor_created_idx
+  ON public.activity_logs (actor_uid, created_at DESC);
+CREATE INDEX IF NOT EXISTS activity_logs_created_idx
+  ON public.activity_logs (created_at DESC);

@@ -7,7 +7,7 @@ import {
   signOut,
 } from '@firebase/auth'
 import { auth } from './firebase'
-import { ApiError, getOnboarding, saveHotel, saveProfile } from './api'
+import { ApiError, getOnboarding, logActivity, saveHotel, saveProfile } from './api'
 import RoomDashboard from './RoomDashboard'
 import './App.css'
 
@@ -45,6 +45,14 @@ function getFirebaseErrorMessage(error, fallback) {
   if (error instanceof ApiError) return error.message
   const errorCode = typeof error?.code === 'string' ? error.code : 'unknown'
   return firebaseErrorMessages[errorCode] || `${fallback} (Firebase error: ${errorCode}).`
+}
+
+async function recordAuthActivity(user, action) {
+  try {
+    await logActivity(user, action)
+  } catch (error) {
+    console.error(`Could not record authentication activity (${action}):`, error)
+  }
 }
 
 const benefits = [
@@ -221,6 +229,10 @@ function App() {
         ? await createUserWithEmailAndPassword(auth, email, authPassword)
         : await signInWithEmailAndPassword(auth, email, authPassword)
 
+      await recordAuthActivity(
+        credential.user,
+        authMode === 'signup' ? 'auth.sign_up' : 'auth.sign_in',
+      )
       setUser(credential.user)
       setAuthEmail(credential.user.email || email)
       setAuthPassword('')
@@ -365,6 +377,7 @@ function App() {
     setError('')
 
     try {
+      if (user) await recordAuthActivity(user, 'auth.sign_out')
       await signOut(auth)
       setAuthPassword('')
       setConfirmPassword('')

@@ -94,6 +94,33 @@ async function requireFirebaseUser(req, res, next) {
   }
 }
 
+async function insertActivityLog(queryable, actorUid, action, entityType, entityId = null, details = {}) {
+  await queryable.query(
+    `INSERT INTO public.activity_logs (
+      actor_uid, action, entity_type, entity_id, details
+    ) VALUES ($1, $2, $3, $4, $5::jsonb)`,
+    [actorUid, action, entityType, entityId, JSON.stringify(details)],
+  )
+}
+
+app.post('/api/activity', requireFirebaseUser, async (req, res) => {
+  const allowedAuthActions = ['auth.sign_in', 'auth.sign_up', 'auth.sign_out']
+  const action = req.body?.action
+
+  if (!allowedAuthActions.includes(action)) {
+    res.status(400).json({ error: 'Choose a valid authentication activity.' })
+    return
+  }
+
+  try {
+    await insertActivityLog(pool, req.firebaseUser.uid, action, 'account')
+    res.status(201).json({ logged: true })
+  } catch (error) {
+    console.error('Could not write authentication activity log:', error)
+    res.status(500).json({ error: 'Could not record this activity.' })
+  }
+})
+
 function readString(value, maxLength) {
   return typeof value === 'string' && value.trim().length <= maxLength
     ? value.trim()
@@ -248,8 +275,11 @@ app.post('/api/rooms', requireFirebaseUser, async (req, res) => {
     return
   }
 
+  const client = await pool.connect()
+
   try {
-    const hotelResult = await pool.query(
+    await client.query('BEGIN')
+    const hotelResult = await client.query(
       `SELECT hotel.id::text AS hotel_id
        FROM public.admin_users AS admin
        JOIN public.hotels AS hotel
@@ -261,19 +291,31 @@ app.post('/api/rooms', requireFirebaseUser, async (req, res) => {
     const hotel = hotelResult.rows[0]
 
     if (!hotel) {
-      res.status(409).json({ error: 'Save your hotel details before adding rooms.' })
-      return
+      throw new HttpError(409, 'Save your hotel details before adding rooms.')
     }
 
-    const roomResult = await pool.query(
+    const roomResult = await client.query(
       `INSERT INTO public.rooms (hotel_id, room_number, room_type, capacity, nightly_rate)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id::text, room_number, room_type, capacity, nightly_rate, status`,
       [hotel.hotel_id, roomNumber, roomType, capacity, nightlyRate],
     )
 
+    await insertActivityLog(client, req.firebaseUser.uid, 'room.created', 'room', roomResult.rows[0].id)
+    await client.query('COMMIT')
     res.status(201).json({ room: mapRoom(roomResult.rows[0]) })
   } catch (error) {
+    try {
+      await client.query('ROLLBACK')
+    } catch (rollbackError) {
+      console.error('PostgreSQL room creation transaction rollback failed:', rollbackError)
+    }
+
+    if (error instanceof HttpError) {
+      res.status(error.status).json({ error: error.message })
+      return
+    }
+
     if (error.code === '23505') {
       res.status(409).json({ error: 'That room number already exists in your hotel.' })
       return
@@ -281,6 +323,8 @@ app.post('/api/rooms', requireFirebaseUser, async (req, res) => {
 
     console.error('Could not save PostgreSQL room:', error)
     res.status(500).json({ error: 'Could not save the room.' })
+  } finally {
+    client.release()
   }
 })
 
@@ -343,6 +387,14 @@ app.patch('/api/rooms/:roomId/status', requireFirebaseUser, async (req, res) => 
        WHERE id = $1
        RETURNING id::text, room_number, room_type, capacity, nightly_rate, status`,
       [roomId, status],
+    )
+    await insertActivityLog(
+      client,
+      req.firebaseUser.uid,
+      'room.status_changed',
+      'room',
+      roomId,
+      { from: room.status, to: status },
     )
     await client.query('COMMIT')
     res.json({ room: mapRoom(updatedRoomResult.rows[0]) })
@@ -506,6 +558,14 @@ app.post('/api/bookings', requireFirebaseUser, async (req, res) => {
       `${bookingSelect} WHERE booking.id = $1`,
       [insertResult.rows[0].id],
     )
+    await insertActivityLog(
+      client,
+      req.firebaseUser.uid,
+      'booking.created',
+      'booking',
+      insertResult.rows[0].id,
+      { roomId, checkInDate, checkOutDate },
+    )
     await client.query('COMMIT')
 
     res.status(201).json({ booking: mapBooking(savedBookingResult.rows[0]) })
@@ -609,6 +669,14 @@ app.patch('/api/bookings/:bookingId/status', requireFirebaseUser, async (req, re
          WHERE id = $1`,
         [booking.room_id],
       )
+      await insertActivityLog(
+        client,
+        req.firebaseUser.uid,
+        'room.status_changed',
+        'room',
+        booking.room_id,
+        { from: booking.room_status, to: 'Occupied' },
+      )
     } else if (nextStatus === 'Checked-out') {
       if (booking.status !== 'Checked-in') {
         throw new HttpError(409, 'Check in the guest before checking them out.')
@@ -625,6 +693,14 @@ app.patch('/api/bookings/:bookingId/status', requireFirebaseUser, async (req, re
          WHERE id = $1`,
         [booking.room_id],
       )
+      await insertActivityLog(
+        client,
+        req.firebaseUser.uid,
+        'room.status_changed',
+        'room',
+        booking.room_id,
+        { from: booking.room_status, to: 'Cleaning' },
+      )
     } else {
       if (booking.status !== 'Booked') {
         throw new HttpError(409, 'Only a booked reservation can be cancelled.')
@@ -640,6 +716,14 @@ app.patch('/api/bookings/:bookingId/status', requireFirebaseUser, async (req, re
     const savedBookingResult = await client.query(
       `${bookingSelect} WHERE booking.id = $1`,
       [bookingId],
+    )
+    await insertActivityLog(
+      client,
+      req.firebaseUser.uid,
+      'booking.status_changed',
+      'booking',
+      bookingId,
+      { from: booking.status, to: nextStatus },
     )
     await client.query('COMMIT')
     res.json({ booking: mapBooking(savedBookingResult.rows[0]) })
@@ -751,8 +835,11 @@ app.put('/api/onboarding/profile', requireFirebaseUser, async (req, res) => {
     return
   }
 
+  const client = await pool.connect()
+
   try {
-    await pool.query(
+    await client.query('BEGIN')
+    await client.query(
       `INSERT INTO public.admin_users (firebase_uid, full_name, email, role)
        VALUES ($1, $2, $3, $4)
        ON CONFLICT (firebase_uid) DO UPDATE SET
@@ -768,6 +855,8 @@ app.put('/api/onboarding/profile', requireFirebaseUser, async (req, res) => {
       ],
     )
 
+    await insertActivityLog(client, req.firebaseUser.uid, 'profile.saved', 'profile')
+    await client.query('COMMIT')
     res.json({
       profile: {
         fullName,
@@ -776,8 +865,16 @@ app.put('/api/onboarding/profile', requireFirebaseUser, async (req, res) => {
       },
     })
   } catch (error) {
+    try {
+      await client.query('ROLLBACK')
+    } catch (rollbackError) {
+      console.error('PostgreSQL profile transaction rollback failed:', rollbackError)
+    }
+
     console.error('Could not save PostgreSQL admin profile:', error)
     res.status(500).json({ error: 'Could not save your profile.' })
+  } finally {
+    client.release()
   }
 })
 
@@ -880,6 +977,14 @@ app.put('/api/onboarding/hotel', requireFirebaseUser, async (req, res) => {
        SET primary_hotel_id = $2, updated_at = NOW()
        WHERE firebase_uid = $1`,
       [req.firebaseUser.uid, savedHotelId],
+    )
+    await insertActivityLog(
+      client,
+      req.firebaseUser.uid,
+      hotelId ? 'hotel.updated' : 'hotel.created',
+      'hotel',
+      savedHotelId,
+      { propertyType },
     )
     await client.query('COMMIT')
 
