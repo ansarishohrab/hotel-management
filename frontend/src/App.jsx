@@ -137,12 +137,6 @@ function App() {
           const { profile: savedProfile, hotel: savedHotel } = await getOnboarding(authUser)
           if (!active || auth.currentUser?.uid !== authUser.uid) return
 
-          if (!savedProfile && authModeRef.current === 'login') {
-            pendingAuthNoticeRef.current = 'No admin account was found for this email. Sign out and choose Create account to register.'
-            await signOut(auth)
-            return
-          }
-
           if (savedProfile) {
             setProfile({
               fullName: savedProfile.fullName || '',

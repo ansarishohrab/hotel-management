@@ -380,11 +380,11 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
                   <tbody>
                     {filteredRooms.map((room) => (
                       <tr key={room.id}>
-                        <td><span className="room-number">{room.roomNumber}</span></td>
-                        <td><span className="room-type">{room.roomType}</span></td>
-                        <td><span className="guest-count"><RoomIcon name="person" />{room.capacity}</span></td>
-                        <td><span className="room-rate">{formatRate(room.nightlyRate)}<small> / night</small></span></td>
-                        <td>
+                        <td data-label="Room"><span className="room-number">{room.roomNumber}</span></td>
+                        <td data-label="Room type"><span className="room-type">{room.roomType}</span></td>
+                        <td data-label="Guests"><span className="guest-count"><RoomIcon name="person" />{room.capacity}</span></td>
+                        <td data-label="Nightly rate"><span className="room-rate">{formatRate(room.nightlyRate)}<small> / night</small></span></td>
+                        <td data-label="Status">
                           <span className={`room-status status-${room.status.toLowerCase()}`}><i />{room.status}</span>
                           <label className="sr-only" htmlFor={`room-status-${room.id}`}>Update status for room {room.roomNumber}</label>
                           <select
@@ -400,7 +400,7 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
                             <option value="Maintenance">Maintenance</option>
                           </select>
                         </td>
-                        <td>
+                        <td data-label="Action">
                           <button
                             className="room-book-action"
                             type="button"

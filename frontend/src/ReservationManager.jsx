@@ -326,23 +326,23 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
                   const isPending = pendingBookingId === booking.id
                   return (
                     <tr key={booking.id}>
-                      <td>
+                      <td data-label="Guest">
                         <span className="booking-guest-name">{booking.guestName}</span>
                         <span className="booking-guest-contact">{booking.guestEmail || booking.guestPhone || 'Guest'}</span>
                       </td>
-                      <td><span className="room-number">{booking.roomNumber}</span><span className="booking-room-type">{booking.roomType}</span></td>
-                      <td>
+                      <td data-label="Room"><span className="room-number">{booking.roomNumber}</span><span className="booking-room-type">{booking.roomType}</span></td>
+                      <td data-label="Stay">
                         <span className="booking-dates">{formatDate(booking.checkInDate, locale)} – {formatDate(booking.checkOutDate, locale)}</span>
                         <span className="booking-nights">{nights} {nights === 1 ? 'night' : 'nights'}</span>
                       </td>
-                      <td><span className="guest-count">{booking.guestCount}</span></td>
-                      <td><span className="room-rate">{formatRate(booking.nightlyRate * nights)}</span></td>
-                      <td>
+                      <td data-label="Guests"><span className="guest-count">{booking.guestCount}</span></td>
+                      <td data-label="Total"><span className="room-rate">{formatRate(booking.nightlyRate * nights)}</span></td>
+                      <td data-label="Status">
                         <span className={`room-status status-${booking.status.toLowerCase()}`}><i />{booking.status}</span>
                         {booking.checkedInAt && <span className="booking-event-time">In {formatTimestamp(booking.checkedInAt, locale)}</span>}
                         {booking.checkedOutAt && <span className="booking-event-time">Out {formatTimestamp(booking.checkedOutAt, locale)}</span>}
                       </td>
-                      <td>
+                      <td data-label="Actions">
                         {booking.status === 'Booked' && (
                           <div className="booking-actions">
                             <button type="button" onClick={() => handleStatusChange(booking, 'Checked-in')} disabled={isPending}>
