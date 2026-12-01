@@ -105,10 +105,11 @@ requests and deploys after successful pushes to `master`. To configure it:
    `/api/health`. Disable Render's automatic Git deploys to avoid duplicate
    deployments.
 2. Set `DATABASE_URL` and `FIREBASE_PROJECT_ID` in the Render service's
-   environment settings. Set `FRONTEND_ORIGINS` to the frontend origin, such as
-   `http://localhost:5173` during local development. If you deploy the
-   frontend, replace it with its origin (or provide a comma-separated list of
-   allowed origins). Do not add database credentials to GitHub Actions.
+   environment settings. Set `FRONTEND_ORIGINS` to the allowed frontend
+   origins, comma-separated and without trailing slashes. For local development
+   and the current Render frontend, use
+   `http://localhost:5173,https://hotel-management-frontend-x1mk.onrender.com`.
+   Do not add database credentials to GitHub Actions.
 3. Create a deploy hook in the Render service settings. Save its URL as the
    GitHub repository Actions secret `RENDER_DEPLOY_HOOK_URL` under **Settings >
    Secrets and variables > Actions**.

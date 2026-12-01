@@ -10,7 +10,7 @@ const { Pool } = require('pg')
 const port = Number(process.env.PORT || 3000)
 const projectId = process.env.FIREBASE_PROJECT_ID
 const allowedFrontendOrigins = new Set(
-  (process.env.FRONTEND_ORIGINS || 'http://localhost:5173')
+  (process.env.FRONTEND_ORIGINS || 'http://localhost:5173,https://hotel-management-frontend-x1mk.onrender.com')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean),
