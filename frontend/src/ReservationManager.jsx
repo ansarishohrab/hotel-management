@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createBooking, getBookings, updateBookingStatus } from './api'
+import { ConfirmDialog } from './ConfirmDialog'
 import { useFocusTrap, useSlashSearch, useToast } from './ux'
 
 const bookingStatuses = ['All reservations', 'Booked', 'Checked-in', 'Checked-out', 'Cancelled']
@@ -78,6 +79,7 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
   const [formError, setFormError] = useState('')
   const [isSavingBooking, setIsSavingBooking] = useState(false)
   const [pendingBookingId, setPendingBookingId] = useState('')
+  const [pendingConfirmation, setPendingConfirmation] = useState(null)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [todayValue] = useState(() => localDateValue(new Date()))
   const searchInputRef = useRef(null)
@@ -169,12 +171,16 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
     const value = event.target.value
     setBookingForm((current) => {
       const next = { ...current, [field]: value }
-      if (field === 'checkInDate' && next.checkOutDate <= value) {
+      if (field === 'checkInDate' && value && next.checkOutDate <= value) {
         next.checkOutDate = addOneDay(value)
       }
       return next
     })
-    setFormError('')
+    if (field === 'checkInDate' && value && value < localDateValue(new Date())) {
+      setFormError('Arrival cannot be in the past. Choose today or a future date.')
+    } else {
+      setFormError('')
+    }
   }
 
   const handleCreateBooking = async (event) => {
@@ -233,14 +239,37 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
     }
   }
 
-  const handleStatusChange = async (booking, status) => {
+  const requestStatusChange = (booking, status) => {
+    const isEarlyCheckIn = status === 'Checked-in' && todayValue < booking.checkInDate
     const confirmations = {
-      Cancelled: `Cancel the reservation for ${booking.guestName}?`,
-      'Checked-in': `Check in ${booking.guestName} to room ${booking.roomNumber}?`,
-      'Checked-out': `Check out ${booking.guestName} from room ${booking.roomNumber}?`,
+      Cancelled: {
+        title: 'Cancel this reservation?',
+        message: `Cancel the reservation for ${booking.guestName} (room ${booking.roomNumber}, ${formatDate(booking.checkInDate, locale)} – ${formatDate(booking.checkOutDate, locale)})? The dates will be released for other guests.`,
+        confirmLabel: 'Cancel reservation',
+        cancelLabel: 'Keep reservation',
+        destructive: true,
+      },
+      'Checked-in': isEarlyCheckIn
+        ? {
+          title: 'Check in early?',
+          message: `${booking.guestName} arrives on ${formatDate(booking.checkInDate, locale)}. Check in early to room ${booking.roomNumber}?`,
+          confirmLabel: 'Check in early',
+        }
+        : {
+          title: 'Check in guest?',
+          message: `Check in ${booking.guestName} to room ${booking.roomNumber}?`,
+          confirmLabel: 'Check in',
+        },
+      'Checked-out': {
+        title: 'Check out guest?',
+        message: `Check out ${booking.guestName} from room ${booking.roomNumber}? The room will be marked for cleaning.`,
+        confirmLabel: 'Check out',
+      },
     }
-    if (confirmations[status] && !window.confirm(confirmations[status])) return
+    setPendingConfirmation({ booking, status, ...confirmations[status] })
+  }
 
+  const handleStatusChange = async (booking, status) => {
     setPendingBookingId(booking.id)
     setActionError('')
     try {
@@ -252,6 +281,7 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
       setActionError(getErrorMessage(error, 'Could not update this reservation. Please try again.'))
     } finally {
       setPendingBookingId('')
+      setPendingConfirmation(null)
     }
   }
 
@@ -260,7 +290,7 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
       <div className="dashboard-heading">
         <div>
           <p className="dashboard-eyebrow">GUEST STAYS</p>
-          <h1>Reservations <span>{counts.total}</span></h1>
+          <h1>Reservations <span>{isLoading ? '…' : counts.total}</span></h1>
           <p className="dashboard-subtitle">Create bookings and manage guest arrivals and departures.</p>
         </div>
         <button className="add-room-button" type="button" onClick={openBookingForm} disabled={!rooms.some((room) => !['Cleaning', 'Maintenance'].includes(room.status))}>
@@ -272,15 +302,15 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
       <div className="room-stat-grid reservation-stat-grid" aria-label="Reservation summary">
         <article className="room-stat-card">
           <span className="stat-icon stat-icon-green"><span className="stat-dot" /></span>
-          <div><span className="stat-label">Total reservations</span><strong>{counts.total}</strong><small>All guest stays</small></div>
+          <div><span className="stat-label">Total reservations</span><strong>{isLoading ? '…' : counts.total}</strong><small>All guest stays</small></div>
         </article>
         <article className="room-stat-card">
           <span className="stat-icon stat-icon-amber"><span className="reservation-status-dot booked-dot" /></span>
-          <div><span className="stat-label">Upcoming</span><strong>{counts.booked}</strong><small>Awaiting check-in</small></div>
+          <div><span className="stat-label">Upcoming</span><strong>{isLoading ? '…' : counts.booked}</strong><small>Awaiting check-in</small></div>
         </article>
         <article className="room-stat-card">
           <span className="stat-icon stat-icon-sage"><span className="reservation-status-dot checked-in-dot" /></span>
-          <div><span className="stat-label">Currently checked in</span><strong>{counts.checkedIn}</strong><small>Guests staying now</small></div>
+          <div><span className="stat-label">Currently checked in</span><strong>{isLoading ? '…' : counts.checkedIn}</strong><small>Guests staying now</small></div>
         </article>
         <article className="room-stat-card reservation-hint-card">
           <div><span className="stat-label">Front desk</span><strong>Arrivals &amp; departures</strong><small>Check guests in or out from any reservation.</small></div>
@@ -311,7 +341,7 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
                 aria-pressed={activeFilter === status}
               >
                 {status}
-                {status === 'All reservations' && <span>{counts.total}</span>}
+                {status === 'All reservations' && <span>{isLoading ? '…' : counts.total}</span>}
               </button>
             ))}
           </div>
@@ -392,16 +422,16 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
                       <td data-label="Actions">
                         {booking.status === 'Booked' && (
                           <div className="booking-actions">
-                            <button type="button" onClick={() => handleStatusChange(booking, 'Checked-in')} disabled={isPending}>
+                            <button type="button" onClick={() => requestStatusChange(booking, 'Checked-in')} disabled={isPending}>
                               {isPending ? 'Saving…' : 'Check in'}
                             </button>
-                            <button type="button" className="booking-cancel-action" onClick={() => handleStatusChange(booking, 'Cancelled')} disabled={isPending}>
+                            <button type="button" className="booking-cancel-action" onClick={() => requestStatusChange(booking, 'Cancelled')} disabled={isPending}>
                               Cancel
                             </button>
                           </div>
                         )}
                         {booking.status === 'Checked-in' && (
-                          <button className="booking-primary-action" type="button" onClick={() => handleStatusChange(booking, 'Checked-out')} disabled={isPending}>
+                          <button className="booking-primary-action" type="button" onClick={() => requestStatusChange(booking, 'Checked-out')} disabled={isPending}>
                             {isPending ? 'Saving…' : 'Check out'}
                           </button>
                         )}
@@ -494,6 +524,18 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
             </form>
           </section>
         </div>
+      )}
+      {pendingConfirmation && (
+        <ConfirmDialog
+          title={pendingConfirmation.title}
+          message={pendingConfirmation.message}
+          confirmLabel={pendingConfirmation.confirmLabel}
+          cancelLabel={pendingConfirmation.cancelLabel}
+          destructive={pendingConfirmation.destructive}
+          pending={pendingBookingId === pendingConfirmation.booking.id}
+          onConfirm={() => handleStatusChange(pendingConfirmation.booking, pendingConfirmation.status)}
+          onCancel={() => setPendingConfirmation(null)}
+        />
       )}
       {toastElement}
     </div>

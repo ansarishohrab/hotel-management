@@ -44,7 +44,7 @@ app.use((req, res, next) => {
     res.vary('Origin')
     if (allowedFrontendOrigins.has(origin)) {
       res.set('Access-Control-Allow-Origin', origin)
-      res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS')
+      res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
       res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type')
     }
   }
@@ -155,6 +155,31 @@ function mapRoom(row) {
   }
 }
 
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const allowedRoomTypes = ['Standard', 'Deluxe', 'Suite', 'Family']
+// Statuses staff may set by hand; 'Occupied' is only set by check-in.
+const allowedManualRoomStatuses = ['Available', 'Cleaning', 'Maintenance']
+
+// Validates the editable room fields shared by create and update.
+// Returns { error } or { roomNumber, roomType, capacity, nightlyRate }.
+function parseRoomInput(body) {
+  const roomNumber = readString(body?.roomNumber, 20)
+  const roomType = readString(body?.roomType, 40)
+  const capacity = body?.capacity
+  const nightlyRate = body?.nightlyRate
+
+  if (!roomNumber) return { error: 'Enter a room number.' }
+  if (!allowedRoomTypes.includes(roomType)) return { error: 'Choose a valid room type.' }
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 12) {
+    return { error: 'Guest capacity must be between 1 and 12.' }
+  }
+  if (typeof nightlyRate !== 'number' || !Number.isFinite(nightlyRate) || nightlyRate <= 0 || nightlyRate > 99999999) {
+    return { error: 'Enter a valid nightly rate greater than zero.' }
+  }
+
+  return { roomNumber, roomType, capacity, nightlyRate }
+}
+
 function isDateOnly(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const parsedDate = new Date(`${value}T00:00:00.000Z`)
@@ -249,31 +274,12 @@ app.get('/api/rooms', requireFirebaseUser, async (req, res) => {
 })
 
 app.post('/api/rooms', requireFirebaseUser, async (req, res) => {
-  const roomNumber = readString(req.body?.roomNumber, 20)
-  const roomType = readString(req.body?.roomType, 40)
-  const capacity = req.body?.capacity
-  const nightlyRate = req.body?.nightlyRate
-  const allowedRoomTypes = ['Standard', 'Deluxe', 'Suite', 'Family']
-
-  if (!roomNumber) {
-    res.status(400).json({ error: 'Enter a room number.' })
+  const parsed = parseRoomInput(req.body)
+  if (parsed.error) {
+    res.status(400).json({ error: parsed.error })
     return
   }
-
-  if (!allowedRoomTypes.includes(roomType)) {
-    res.status(400).json({ error: 'Choose a valid room type.' })
-    return
-  }
-
-  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 12) {
-    res.status(400).json({ error: 'Guest capacity must be between 1 and 12.' })
-    return
-  }
-
-  if (typeof nightlyRate !== 'number' || !Number.isFinite(nightlyRate) || nightlyRate <= 0 || nightlyRate > 99999999) {
-    res.status(400).json({ error: 'Enter a valid nightly rate greater than zero.' })
-    return
-  }
+  const { roomNumber, roomType, capacity, nightlyRate } = parsed
 
   const client = await pool.connect()
 
@@ -331,14 +337,12 @@ app.post('/api/rooms', requireFirebaseUser, async (req, res) => {
 app.patch('/api/rooms/:roomId/status', requireFirebaseUser, async (req, res) => {
   const roomId = req.params.roomId
   const status = req.body?.status
-  const allowedStatuses = ['Available', 'Cleaning', 'Maintenance']
-
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(roomId)) {
+  if (!uuidPattern.test(roomId)) {
     res.status(400).json({ error: 'The room ID is invalid.' })
     return
   }
 
-  if (!allowedStatuses.includes(status)) {
+  if (!allowedManualRoomStatuses.includes(status)) {
     res.status(400).json({ error: 'Choose a valid room status.' })
     return
   }
@@ -412,6 +416,215 @@ app.patch('/api/rooms/:roomId/status', requireFirebaseUser, async (req, res) => 
 
     console.error('Could not update PostgreSQL room status:', error)
     res.status(500).json({ error: 'Could not update the room status.' })
+  } finally {
+    client.release()
+  }
+})
+
+app.put('/api/rooms/:roomId', requireFirebaseUser, async (req, res) => {
+  const roomId = req.params.roomId
+  const parsed = parseRoomInput(req.body)
+  const requestedStatus = req.body?.status
+
+  if (!uuidPattern.test(roomId)) {
+    res.status(400).json({ error: 'The room ID is invalid.' })
+    return
+  }
+
+  if (parsed.error) {
+    res.status(400).json({ error: parsed.error })
+    return
+  }
+
+  if (requestedStatus !== undefined && !allowedManualRoomStatuses.includes(requestedStatus)) {
+    res.status(400).json({ error: 'Choose a valid room status.' })
+    return
+  }
+
+  const { roomNumber, roomType, capacity, nightlyRate } = parsed
+  const client = await pool.connect()
+
+  try {
+    await client.query('BEGIN')
+    const roomResult = await client.query(
+      `SELECT room.id::text, room.room_number, room.status
+       FROM public.rooms AS room
+       JOIN public.hotels AS hotel
+         ON hotel.id = room.hotel_id
+       JOIN public.admin_users AS admin
+         ON admin.primary_hotel_id = hotel.id
+         AND admin.firebase_uid = $2
+       WHERE room.id = $1
+       FOR UPDATE OF room`,
+      [roomId, req.firebaseUser.uid],
+    )
+    const room = roomResult.rows[0]
+
+    if (!room) {
+      throw new HttpError(404, 'That room could not be found for your hotel.')
+    }
+
+    const nextStatus = requestedStatus ?? room.status
+    if (nextStatus !== room.status) {
+      if (room.status === 'Occupied') {
+        throw new HttpError(409, 'A room cannot change status while a guest is checked in.')
+      }
+
+      const activeStayResult = await client.query(
+        `SELECT 1
+         FROM public.bookings
+         WHERE room_id = $1 AND status = 'Checked-in'
+         LIMIT 1`,
+        [roomId],
+      )
+      if (activeStayResult.rowCount > 0) {
+        throw new HttpError(409, 'A room cannot change status while a guest is checked in.')
+      }
+    }
+
+    // Shrinking capacity must not strand an existing reservation.
+    const largestPartyResult = await client.query(
+      `SELECT COALESCE(MAX(guest_count), 0) AS largest_party
+       FROM public.bookings
+       WHERE room_id = $1 AND status IN ('Booked', 'Checked-in')`,
+      [roomId],
+    )
+    const largestParty = Number(largestPartyResult.rows[0].largest_party)
+    if (capacity < largestParty) {
+      throw new HttpError(
+        409,
+        `Room ${room.room_number} has a reservation for ${largestParty} guests, so capacity cannot be set below ${largestParty}.`,
+      )
+    }
+
+    const updatedRoomResult = await client.query(
+      `UPDATE public.rooms
+       SET room_number = $2, room_type = $3, capacity = $4, nightly_rate = $5,
+           status = $6, updated_at = NOW()
+       WHERE id = $1
+       RETURNING id::text, room_number, room_type, capacity, nightly_rate, status`,
+      [roomId, roomNumber, roomType, capacity, nightlyRate, nextStatus],
+    )
+    await insertActivityLog(
+      client,
+      req.firebaseUser.uid,
+      'room.updated',
+      'room',
+      roomId,
+      { roomNumber, previousRoomNumber: room.room_number },
+    )
+    await client.query('COMMIT')
+    res.json({ room: mapRoom(updatedRoomResult.rows[0]) })
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK')
+    } catch (rollbackError) {
+      console.error('PostgreSQL room update transaction rollback failed:', rollbackError)
+    }
+
+    if (error instanceof HttpError) {
+      res.status(error.status).json({ error: error.message })
+      return
+    }
+
+    if (error.code === '23505') {
+      res.status(409).json({ error: 'That room number already exists in your hotel.' })
+      return
+    }
+
+    console.error('Could not update PostgreSQL room:', error)
+    res.status(500).json({ error: 'Could not save the room.' })
+  } finally {
+    client.release()
+  }
+})
+
+app.delete('/api/rooms/:roomId', requireFirebaseUser, async (req, res) => {
+  const roomId = req.params.roomId
+
+  if (!uuidPattern.test(roomId)) {
+    res.status(400).json({ error: 'The room ID is invalid.' })
+    return
+  }
+
+  const client = await pool.connect()
+
+  try {
+    await client.query('BEGIN')
+    const roomResult = await client.query(
+      `SELECT room.id::text, room.room_number, room.status
+       FROM public.rooms AS room
+       JOIN public.hotels AS hotel
+         ON hotel.id = room.hotel_id
+       JOIN public.admin_users AS admin
+         ON admin.primary_hotel_id = hotel.id
+         AND admin.firebase_uid = $2
+       WHERE room.id = $1
+       FOR UPDATE OF room`,
+      [roomId, req.firebaseUser.uid],
+    )
+    const room = roomResult.rows[0]
+
+    if (!room) {
+      throw new HttpError(404, 'That room could not be found for your hotel.')
+    }
+
+    // Bookings reference rooms with ON DELETE CASCADE, so a hard delete
+    // would silently erase reservation history. Only rooms that have never
+    // been booked can be deleted; anything with reservations is kept so
+    // guest history and revenue records stay intact.
+    const bookingCountsResult = await client.query(
+      `SELECT
+         COUNT(*)::int AS total,
+         COUNT(*) FILTER (
+           WHERE status = 'Checked-in'
+              OR (status = 'Booked' AND check_out_date > CURRENT_DATE)
+         )::int AS active
+       FROM public.bookings
+       WHERE room_id = $1`,
+      [roomId],
+    )
+    const { total, active } = bookingCountsResult.rows[0]
+
+    if (active > 0) {
+      throw new HttpError(
+        409,
+        `Room ${room.room_number} has upcoming or active reservations and cannot be deleted. Cancel them first, or mark the room as Maintenance to take it out of service.`,
+      )
+    }
+
+    if (total > 0) {
+      throw new HttpError(
+        409,
+        `Room ${room.room_number} has past reservation history and cannot be deleted, so guest records stay intact. Mark it as Maintenance to take it out of service.`,
+      )
+    }
+
+    await client.query('DELETE FROM public.rooms WHERE id = $1', [roomId])
+    await insertActivityLog(
+      client,
+      req.firebaseUser.uid,
+      'room.deleted',
+      'room',
+      roomId,
+      { roomNumber: room.room_number },
+    )
+    await client.query('COMMIT')
+    res.json({ deleted: true, roomId })
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK')
+    } catch (rollbackError) {
+      console.error('PostgreSQL room deletion transaction rollback failed:', rollbackError)
+    }
+
+    if (error instanceof HttpError) {
+      res.status(error.status).json({ error: error.message })
+      return
+    }
+
+    console.error('Could not delete PostgreSQL room:', error)
+    res.status(500).json({ error: 'Could not delete the room.' })
   } finally {
     client.release()
   }
@@ -593,7 +806,7 @@ app.patch('/api/bookings/:bookingId/status', requireFirebaseUser, async (req, re
   const nextStatus = req.body?.status
   const allowedStatuses = ['Checked-in', 'Checked-out', 'Cancelled']
 
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bookingId)) {
+  if (!uuidPattern.test(bookingId)) {
     res.status(400).json({ error: 'The booking ID is invalid.' })
     return
   }

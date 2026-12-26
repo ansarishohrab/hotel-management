@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createRoom, getRooms, updateRoomStatus } from './api'
+import { createRoom, deleteRoom, getRooms, updateRoom, updateRoomStatus } from './api'
 import ReservationManager from './ReservationManager'
+import { ConfirmDialog } from './ConfirmDialog'
 import { useFocusTrap, useSlashSearch, useToast } from './ux'
 import './RoomDashboard.css'
 
@@ -9,6 +10,7 @@ const initialRoomForm = {
   roomType: 'Standard',
   capacity: '2',
   nightlyRate: '',
+  status: 'Available',
 }
 
 const roomFilters = ['All rooms', 'Available', 'Occupied', 'Needs attention', 'Cleaning', 'Maintenance']
@@ -63,7 +65,12 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
   const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
   const [activeFilter, setActiveFilter] = useState('All rooms')
-  const [isAddRoomOpen, setIsAddRoomOpen] = useState(false)
+  const [isRoomFormOpen, setIsRoomFormOpen] = useState(false)
+  const [editingRoom, setEditingRoom] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteError, setDeleteError] = useState('')
+  const [isDeletingRoom, setIsDeletingRoom] = useState(false)
+  const [isSignOutConfirmOpen, setIsSignOutConfirmOpen] = useState(false)
   const [roomForm, setRoomForm] = useState(initialRoomForm)
   const [formError, setFormError] = useState('')
   const [isSavingRoom, setIsSavingRoom] = useState(false)
@@ -72,10 +79,10 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
   const searchInputRef = useRef(null)
-  const addRoomDialogRef = useRef(null)
+  const roomFormDialogRef = useRef(null)
   const { showToast, toastElement } = useToast()
   useSlashSearch(searchInputRef)
-  useFocusTrap(addRoomDialogRef, isAddRoomOpen)
+  useFocusTrap(roomFormDialogRef, isRoomFormOpen)
 
   const currency = hotel.country === 'United States' ? 'USD' : 'INR'
   const locale = currency === 'USD' ? 'en-US' : 'en-IN'
@@ -124,14 +131,14 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
   const [todayLabel] = useState(() => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date()))
 
   useEffect(() => {
-    if (!isAddRoomOpen) return undefined
+    if (!isRoomFormOpen) return undefined
 
     const closeOnEscape = (event) => {
-      if (event.key === 'Escape' && !isSavingRoom) setIsAddRoomOpen(false)
+      if (event.key === 'Escape' && !isSavingRoom) setIsRoomFormOpen(false)
     }
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [isAddRoomOpen, isSavingRoom])
+  }, [isRoomFormOpen, isSavingRoom])
 
   const filteredRooms = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -160,26 +167,74 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
     setFormError('')
   }
 
-  const handleAddRoom = async (event) => {
+  const openAddRoom = () => {
+    setEditingRoom(null)
+    setRoomForm(initialRoomForm)
+    setFormError('')
+    setIsRoomFormOpen(true)
+  }
+
+  const openEditRoom = (room) => {
+    setEditingRoom(room)
+    setRoomForm({
+      roomNumber: room.roomNumber,
+      roomType: room.roomType,
+      capacity: String(room.capacity),
+      nightlyRate: String(room.nightlyRate),
+      status: room.status,
+    })
+    setFormError('')
+    setIsRoomFormOpen(true)
+  }
+
+  const handleSaveRoom = async (event) => {
     event.preventDefault()
     setFormError('')
     setIsSavingRoom(true)
 
+    const payload = {
+      roomNumber: roomForm.roomNumber.trim(),
+      roomType: roomForm.roomType,
+      capacity: Number(roomForm.capacity),
+      nightlyRate: Number(roomForm.nightlyRate),
+    }
+
     try {
-      const room = await createRoom(user, {
-        ...roomForm,
-        roomNumber: roomForm.roomNumber.trim(),
-        capacity: Number(roomForm.capacity),
-        nightlyRate: Number(roomForm.nightlyRate),
-      })
-      setRooms((current) => sortRooms([...current, room]))
+      if (editingRoom) {
+        // Occupied is set by check-in only; don't send a manual status then.
+        if (editingRoom.status !== 'Occupied') payload.status = roomForm.status
+        const room = await updateRoom(user, editingRoom.id, payload)
+        setRooms((current) => sortRooms(current.map((item) => item.id === room.id ? room : item)))
+        showToast(`Room ${room.roomNumber} updated.`)
+      } else {
+        const room = await createRoom(user, payload)
+        setRooms((current) => sortRooms([...current, room]))
+        showToast(`Room ${room.roomNumber} added.`)
+      }
       setRoomForm(initialRoomForm)
-      setIsAddRoomOpen(false)
-      showToast(`Room ${room.roomNumber} added.`)
+      setEditingRoom(null)
+      setIsRoomFormOpen(false)
     } catch (error) {
       setFormError(getErrorMessage(error, 'Could not save this room. Please try again.'))
     } finally {
       setIsSavingRoom(false)
+    }
+  }
+
+  const handleDeleteRoom = async () => {
+    if (!deleteTarget) return
+    setDeleteError('')
+    setIsDeletingRoom(true)
+    try {
+      await deleteRoom(user, deleteTarget.id)
+      setRooms((current) => current.filter((item) => item.id !== deleteTarget.id))
+      showToast(`Room ${deleteTarget.roomNumber} deleted.`)
+      setDeleteTarget(null)
+    } catch (error) {
+      // Keep the dialog open so the reason (e.g. reservation history) is clear.
+      setDeleteError(getErrorMessage(error, 'Could not delete this room. Please try again.'))
+    } finally {
+      setIsDeletingRoom(false)
     }
   }
 
@@ -206,12 +261,12 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
   const handleRoomStatusChange = (room, event) => applyRoomStatus(room, event.target.value)
 
   const handleSignOut = async () => {
-    if (!window.confirm('Sign out of Roombook?')) return
     setIsSigningOut(true)
     try {
       await onSignOut()
     } finally {
       setIsSigningOut(false)
+      setIsSignOutConfirmOpen(false)
     }
   }
 
@@ -263,7 +318,7 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
         </nav>
 
         <div className="sidebar-bottom">
-          <button className="sidebar-user" type="button" onClick={handleSignOut} disabled={isSigningOut} aria-label="Sign out">
+          <button className="sidebar-user" type="button" onClick={() => setIsSignOutConfirmOpen(true)} disabled={isSigningOut} aria-label="Sign out">
             <span className="user-avatar">{(user.email || 'H').charAt(0).toUpperCase()}</span>
             <span><strong>{user.email}</strong><small>{isSigningOut ? 'Signing out…' : 'Sign out'}</small></span>
             <span className="user-menu" aria-hidden="true">···</span>
@@ -290,10 +345,7 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
               <h1>Rooms <span>{roomCounts.total}</span></h1>
               <p className="dashboard-subtitle">A clear view of every room at {hotel.name}.</p>
             </div>
-            <button className="add-room-button" type="button" onClick={() => {
-              setFormError('')
-              setIsAddRoomOpen(true)
-            }}>
+            <button className="add-room-button" type="button" onClick={openAddRoom}>
               <RoomIcon name="plus" />
               Add a room
             </button>
@@ -388,7 +440,7 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
                   ? 'Add your first room to start building your property inventory.'
                   : 'Try a different search or status filter.'}</p>
                 {rooms.length === 0 && (
-                  <button className="add-room-button empty-add-button" type="button" onClick={() => setIsAddRoomOpen(true)}>
+                  <button className="add-room-button empty-add-button" type="button" onClick={openAddRoom}>
                     <RoomIcon name="plus" />
                     Add your first room
                   </button>
@@ -404,7 +456,7 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
                       <th scope="col">GUESTS</th>
                       <th scope="col">NIGHTLY RATE</th>
                       <th scope="col">STATUS</th>
-                      <th scope="col"><span className="sr-only">Booking action</span></th>
+                      <th scope="col"><span className="sr-only">Room actions</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -430,21 +482,54 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
                             <option value="Maintenance">Maintenance</option>
                           </select>
                         </td>
-                        <td data-label="Action">
-                          <button
-                            className="room-book-action"
-                            type="button"
-                            onClick={() => {
-                              setBookingRoomId(room.id)
-                              setActiveView('reservations')
-                            }}
-                            disabled={['Cleaning', 'Maintenance'].includes(room.status)}
-                            title={room.status === 'Occupied'
-                              ? 'Occupied now — you can still book this room for future dates'
-                              : undefined}
-                          >
-                            Book
-                          </button>
+                        <td data-label="Actions">
+                          <div className="room-actions">
+                            {['Cleaning', 'Maintenance'].includes(room.status) && (
+                              <button
+                                className="room-book-action room-mark-available"
+                                type="button"
+                                onClick={() => applyRoomStatus(room, 'Available')}
+                                disabled={updatingRoomId === room.id}
+                                aria-label={`Mark room ${room.roomNumber} as available`}
+                              >
+                                {updatingRoomId === room.id ? 'Saving…' : 'Mark available'}
+                              </button>
+                            )}
+                            <button
+                              className="room-book-action"
+                              type="button"
+                              onClick={() => {
+                                setBookingRoomId(room.id)
+                                setActiveView('reservations')
+                              }}
+                              disabled={['Cleaning', 'Maintenance'].includes(room.status)}
+                              title={room.status === 'Occupied'
+                                ? 'Occupied now — you can still book this room for future dates'
+                                : undefined}
+                              aria-label={`Book room ${room.roomNumber}`}
+                            >
+                              Book
+                            </button>
+                            <button
+                              className="room-book-action"
+                              type="button"
+                              onClick={() => openEditRoom(room)}
+                              aria-label={`Edit room ${room.roomNumber}`}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              className="room-book-action room-delete-action"
+                              type="button"
+                              onClick={() => {
+                                setDeleteError('')
+                                setDeleteTarget(room)
+                              }}
+                              aria-label={`Delete room ${room.roomNumber}`}
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -469,16 +554,18 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
         )}
       </section>
 
-      {isAddRoomOpen && (
+      {isRoomFormOpen && (
         <div className="room-modal-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget && !isSavingRoom) setIsAddRoomOpen(false)
+          if (event.target === event.currentTarget && !isSavingRoom) setIsRoomFormOpen(false)
         }}>
-          <section ref={addRoomDialogRef} className="room-modal" role="dialog" aria-modal="true" aria-labelledby="add-room-title">
-            <button className="modal-close" type="button" onClick={() => setIsAddRoomOpen(false)} disabled={isSavingRoom} aria-label="Close dialog">×</button>
+          <section ref={roomFormDialogRef} className="room-modal" role="dialog" aria-modal="true" aria-labelledby="room-form-title">
+            <button className="modal-close" type="button" onClick={() => setIsRoomFormOpen(false)} disabled={isSavingRoom} aria-label="Close dialog">×</button>
             <p className="dashboard-eyebrow">ROOM INVENTORY</p>
-            <h2 id="add-room-title">Add a room</h2>
-            <p className="modal-description">Add the basics now. You can update room status as your team works.</p>
-            <form className="room-form" onSubmit={handleAddRoom}>
+            <h2 id="room-form-title">{editingRoom ? `Edit room ${editingRoom.roomNumber}` : 'Add a room'}</h2>
+            <p className="modal-description">{editingRoom
+              ? 'Update the room details or status. Changes apply to new bookings.'
+              : 'Add the basics now. You can update room status as your team works.'}</p>
+            <form className="room-form" onSubmit={handleSaveRoom}>
               <label htmlFor="room-number">Room number</label>
               <input
                 autoFocus
@@ -525,16 +612,57 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
                   />
                 </div>
               </div>
+              {editingRoom && (
+                <>
+                  <label htmlFor="room-status">Status</label>
+                  <select
+                    id="room-status"
+                    value={roomForm.status}
+                    onChange={updateRoomForm('status')}
+                    disabled={editingRoom.status === 'Occupied'}
+                  >
+                    {editingRoom.status === 'Occupied' && <option value="Occupied">Occupied</option>}
+                    <option value="Available">Available</option>
+                    <option value="Cleaning">Cleaning</option>
+                    <option value="Maintenance">Maintenance</option>
+                  </select>
+                  {editingRoom.status === 'Occupied' && (
+                    <p className="form-hint">Status can change after the guest checks out.</p>
+                  )}
+                </>
+              )}
               {formError && <p className="form-error" role="alert">{formError}</p>}
               <div className="room-form-actions">
-                <button className="cancel-room-button" type="button" onClick={() => setIsAddRoomOpen(false)} disabled={isSavingRoom}>Cancel</button>
+                <button className="cancel-room-button" type="button" onClick={() => setIsRoomFormOpen(false)} disabled={isSavingRoom}>Cancel</button>
                 <button className="add-room-button" type="submit" disabled={isSavingRoom}>
-                  {isSavingRoom ? 'Saving…' : 'Save room'}
+                  {isSavingRoom ? 'Saving…' : editingRoom ? 'Save changes' : 'Save room'}
                 </button>
               </div>
             </form>
           </section>
         </div>
+      )}
+      {deleteTarget && (
+        <ConfirmDialog
+          title={`Delete room ${deleteTarget.roomNumber}?`}
+          message="This removes the room from your inventory. Rooms with upcoming, active or past reservations cannot be deleted, so guest history stays intact."
+          confirmLabel="Delete room"
+          destructive
+          pending={isDeletingRoom}
+          error={deleteError}
+          onConfirm={handleDeleteRoom}
+          onCancel={() => setDeleteTarget(null)}
+        />
+      )}
+      {isSignOutConfirmOpen && (
+        <ConfirmDialog
+          title="Sign out of Roombook?"
+          message="You can sign back in any time with your email and password."
+          confirmLabel="Sign out"
+          pending={isSigningOut}
+          onConfirm={handleSignOut}
+          onCancel={() => setIsSignOutConfirmOpen(false)}
+        />
       )}
       {toastElement}
     </main>
