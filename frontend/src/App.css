@@ -336,6 +336,7 @@
 
 .form-heading .form-title,
 .completion .form-title {
+  text-wrap: balance;
   margin: 12px 0 10px;
   color: #203d34;
   font-family: var(--serif);
@@ -346,6 +347,7 @@
 }
 
 .form-description {
+  text-wrap: balance;
   margin: 0;
   color: #4c554e;
   font-size: 13px;

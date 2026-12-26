@@ -67,7 +67,7 @@ function getInitialForm(roomId = '') {
   }
 }
 
-function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, onRoomStatusChanged }) {
+function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, bookingRequestId = 0, onBookingRequestHandled, onRoomStatusChanged }) {
   const [bookings, setBookings] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -166,6 +166,17 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
     setFormError('')
     setIsBookingOpen(true)
   }
+
+  // "Book" on a room card lands here with a booking request: open the
+  // New booking dialog straight away, room preselected, instead of
+  // making the user click New booking again. The parent clears the
+  // request once handled so later manual visits don't reopen it.
+  useEffect(() => {
+    if (!bookingRequestId) return
+    openBookingForm()
+    onBookingRequestHandled?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookingRequestId])
 
   const updateBookingForm = (field) => (event) => {
     const value = event.target.value
@@ -358,7 +369,7 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
             <input
               ref={searchInputRef}
               type="search"
-              placeholder="Search guest or room"
+              placeholder="Search guest…"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />

@@ -587,7 +587,7 @@ function App() {
       <section className="story-panel col-lg-5 d-none d-lg-flex" aria-label="About Roomchart">
         <div className="story-top">
           <BrandMark onClick={goHome} />
-          <span className="story-label">Every room, at a glance</span>
+          <span className="story-label">Every room, at a glance.</span>
         </div>
 
         <div className="story-content">
