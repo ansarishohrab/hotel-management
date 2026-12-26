@@ -13,6 +13,15 @@ import { useFocusTrap, useToast } from './ux'
 
 // Lazy-load the dashboard so the auth screen ships a smaller initial bundle.
 const RoomDashboard = lazy(() => import('./RoomDashboard'))
+const AdminAnalytics = lazy(() => import('./AdminAnalytics'))
+
+// Owner analytics lives at #/admin/analytics (works on static hosting) and
+// also answers to the /admin/analytics path when the host serves the app.
+function isAdminAnalyticsRoute() {
+  if (typeof window === 'undefined') return false
+  const hash = window.location.hash.replace(/^#/, '')
+  return hash === '/admin/analytics' || window.location.pathname === '/admin/analytics'
+}
 import './App.css'
 
 const initialProfile = {
@@ -196,6 +205,7 @@ function App() {
   const [legalKind, setLegalKind] = useState(null)
   const [isEditingHotel, setIsEditingHotel] = useState(false)
   const [isSignOutConfirmOpen, setIsSignOutConfirmOpen] = useState(false)
+  const [showAnalytics, setShowAnalytics] = useState(isAdminAnalyticsRoute)
   const [isSigningOut, setIsSigningOut] = useState(false)
   const hotelSnapshotRef = useRef(null)
   const { showToast, toastElement } = useToast()
@@ -290,6 +300,26 @@ function App() {
       unsubscribe()
     }
   }, [])
+
+  useEffect(() => {
+    const syncRoute = () => setShowAnalytics(isAdminAnalyticsRoute())
+    window.addEventListener('hashchange', syncRoute)
+    window.addEventListener('popstate', syncRoute)
+    return () => {
+      window.removeEventListener('hashchange', syncRoute)
+      window.removeEventListener('popstate', syncRoute)
+    }
+  }, [])
+
+  const leaveAnalytics = () => {
+    if (window.location.pathname === '/admin/analytics') {
+      window.history.pushState(null, '', '/')
+    }
+    if (window.location.hash) {
+      window.history.pushState(null, '', window.location.pathname)
+    }
+    setShowAnalytics(false)
+  }
 
   const handleAuthSubmit = async (event) => {
     event.preventDefault()
@@ -560,6 +590,17 @@ function App() {
         </ul>
         <p>See <code>frontend/.env.example</code> for the full list.</p>
       </main>
+    )
+  }
+
+  if (showAnalytics && !isCheckingSession && user) {
+    return (
+      <>
+        <Suspense fallback={<div className="config-screen" role="status">Loading analytics…</div>}>
+          <AdminAnalytics user={user} onBack={leaveAnalytics} />
+        </Suspense>
+        {toastElement}
+      </>
     )
   }
 

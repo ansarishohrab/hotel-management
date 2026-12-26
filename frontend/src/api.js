@@ -1,7 +1,9 @@
 export class ApiError extends Error {
-  constructor(message) {
+  constructor(message, status, code) {
     super(message)
     this.name = 'ApiError'
+    this.status = status
+    this.code = code
   }
 }
 
@@ -60,7 +62,7 @@ async function requestApi(user, path, options = {}) {
   }
 
   if (!response.ok) {
-    throw new ApiError(data.error || `The API request failed (${response.status}).`)
+    throw new ApiError(data.error || `The API request failed (${response.status}).`, response.status, data.code)
   }
 
   return data
@@ -148,4 +150,14 @@ export function updateBookingStatus(user, bookingId, status) {
     method: 'PATCH',
     body: JSON.stringify({ status }),
   }).then((data) => data.booking)
+}
+
+// Owner analytics. The backend only answers these for emails listed in its
+// ADMIN_EMAILS setting; everyone else gets a 403 ApiError.
+export function getAdminMe(user) {
+  return requestApi(user, '/admin/me')
+}
+
+export function getAdminAnalytics(user, { days = 30, limit = 50 } = {}) {
+  return requestApi(user, `/admin/analytics?days=${days}&limit=${limit}`)
 }
