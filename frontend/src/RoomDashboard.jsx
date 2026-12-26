@@ -63,6 +63,7 @@ function RoomDashboard({ user, profile, hotel, onSignOut, onEditHotel, onProfile
   const [rooms, setRooms] = useState([])
   const [activeView, setActiveView] = useState('rooms')
   const [bookingRoomId, setBookingRoomId] = useState('')
+  const [bookingRequestId, setBookingRequestId] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
@@ -528,6 +529,7 @@ function RoomDashboard({ user, profile, hotel, onSignOut, onEditHotel, onProfile
                               type="button"
                               onClick={() => {
                                 setBookingRoomId(room.id)
+                                setBookingRequestId((current) => current + 1)
                                 setActiveView('reservations')
                               }}
                               disabled={['Cleaning', 'Maintenance'].includes(room.status)}
@@ -587,6 +589,8 @@ function RoomDashboard({ user, profile, hotel, onSignOut, onEditHotel, onProfile
             locale={locale}
             formatRate={formatRate}
             initialRoomId={bookingRoomId}
+            bookingRequestId={bookingRequestId}
+            onBookingRequestHandled={() => setBookingRequestId(0)}
             onRoomStatusChanged={refreshRooms}
           />
         )}

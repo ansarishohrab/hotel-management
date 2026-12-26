@@ -1,6 +1,8 @@
 .room-dashboard {
   display: flex;
+  max-width: 100vw;
   min-height: 100vh;
+  overflow-x: clip;
   background: #f7f7f3;
   color: #293a31;
 }
@@ -200,6 +202,7 @@
 
 .dashboard-main {
   min-width: 0;
+  max-width: 100%;
   flex: 1;
 }
 
@@ -280,6 +283,7 @@
 
 .dashboard-content {
   width: min(100%, 1330px);
+  min-width: 0;
   margin: 0 auto;
   padding: 43px 5.2% 28px;
 }
@@ -484,6 +488,8 @@
 }
 
 .rooms-panel {
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   border: 1px solid #e8e8e1;
   border-radius: 6px;
@@ -548,9 +554,10 @@
 .room-toolbar {
   display: flex;
   min-height: 49px;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 15px;
+  gap: 8px 15px;
   padding: 0 21px;
   border-top: 1px solid #eeeee8;
   border-bottom: 1px solid #eeeee8;
@@ -560,8 +567,15 @@
 .room-filters {
   display: flex;
   min-width: 0;
+  flex: 1 1 auto;
   align-items: center;
   gap: 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.room-filters::-webkit-scrollbar {
+  display: none;
 }
 
 .room-filter {
@@ -610,7 +624,8 @@
 .room-search {
   display: flex;
   width: 190px;
-  min-width: 130px;
+  min-width: 150px;
+  flex: 0 1 190px;
   height: 30px;
   align-items: center;
   gap: 7px;
@@ -662,7 +677,26 @@
 }
 
 .room-table-wrap {
+  position: relative;
+  max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  box-shadow: inset -14px 0 14px -14px rgb(34 49 40 / 35%);
+}
+
+/* Keep row actions reachable even when the table scrolls inside its card. */
+.room-table th:last-child,
+.room-table td:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: #fffefa;
+  box-shadow: -10px 0 12px -10px rgb(34 49 40 / 30%);
+}
+
+.room-table tbody tr:hover td:last-child {
+  background: #fdfdfa;
 }
 
 .room-table {
@@ -1065,7 +1099,7 @@
 }
 
 .reservation-table {
-  min-width: 930px;
+  min-width: 860px;
 }
 
 .reservation-table th:last-child,
@@ -1394,6 +1428,42 @@
   clip-path: inset(50%);
 }
 
+@media (max-width: 1150px) {
+  .reservation-table {
+    min-width: 700px;
+  }
+
+  /* Guests count is the least critical column; dropping it lets the
+     reservations table fit laptop/tablet widths without scrolling. */
+  .reservation-table th:nth-child(4),
+  .reservation-table td:nth-child(4) {
+    display: none;
+  }
+
+  .reservation-table th,
+  .reservation-table td {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .reservation-table th:first-child,
+  .reservation-table td:first-child {
+    min-width: 140px;
+    padding-left: 16px;
+  }
+
+  .reservation-table th:nth-child(3),
+  .reservation-table td:nth-child(3) {
+    min-width: 128px;
+  }
+
+  .reservation-table th:last-child,
+  .reservation-table td:last-child {
+    width: 118px;
+    padding-right: 12px;
+  }
+}
+
 @media (max-width: 1100px) {
   .dashboard-sidebar {
     width: 224px;
@@ -1405,16 +1475,67 @@
     padding-left: 4%;
   }
 
+  /* Four compact stat cards still fit at laptop/tablet widths. */
   .room-stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .room-stat-card {
+    min-height: 92px;
+    gap: 9px;
+    padding: 14px 11px;
+  }
+
+  .stat-icon {
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
+  }
+
+  .room-stat-card strong {
+    font-size: 20px;
   }
 
   .room-filters {
     gap: 12px;
   }
+
+  .room-table {
+    min-width: 600px;
+  }
+
+  .room-table th,
+  .room-table td {
+    padding-right: 11px;
+    padding-left: 11px;
+  }
+
+  .room-table th:first-child,
+  .room-table td:first-child {
+    padding-left: 16px;
+  }
 }
 
-@media (max-width: 760px) {
+/* Search drops to its own full-width row before it can overlap the tabs. */
+@media (max-width: 980px) {
+  .room-toolbar {
+    align-items: stretch;
+    flex-direction: column-reverse;
+    padding-top: 10px;
+  }
+
+  .room-search {
+    width: 100%;
+    max-width: none;
+    flex-basis: auto;
+  }
+
+  .room-filters {
+    width: 100%;
+  }
+}
+
+@media (max-width: 900px) {
   .dashboard-sidebar {
     position: fixed;
     z-index: 5;
@@ -1503,7 +1624,7 @@
   }
 
   .room-stat-card {
-    min-height: 95px;
+    min-height: 88px;
     gap: 9px;
     padding: 13px 10px;
   }
@@ -1624,6 +1745,12 @@
     margin-left: auto;
   }
 
+  .room-table th:last-child,
+  .room-table td:last-child {
+    position: static;
+    box-shadow: none;
+  }
+
   .room-table tbody td:last-child {
     display: flex;
     min-height: 54px;
@@ -1660,6 +1787,10 @@
     gap: 8px;
   }
 
+  .reservation-table td:nth-child(4) {
+    display: block;
+  }
+
   .reservation-table th:last-child,
   .reservation-table td:last-child,
   .reservation-table th:nth-child(3),
@@ -1685,6 +1816,12 @@
     max-height: calc(100vh - 24px);
     max-height: calc(100dvh - 24px);
     overflow-y: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .room-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
