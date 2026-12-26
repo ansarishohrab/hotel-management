@@ -97,24 +97,74 @@ async function requireFirebaseUser(req, res, next) {
 // Activity logging must never break the action it describes. Inside a
 // transaction a failed INSERT would abort the whole transaction, so the
 // insert runs under a savepoint that can be rolled back on its own.
+//
+// Callers pass either a transaction client (already inside BEGIN) or the
+// pool. The pool path must NOT issue SAVEPOINT/INSERT/RELEASE through
+// pool.query: each pool.query may run on a different pooled connection
+// (and through a transaction-mode pooler such as Neon's, statements are
+// not pinned to one session at all), so the savepoint statements land
+// outside any transaction and the insert can be lost or rolled back
+// silently — observed in production, where pool-path entries
+// (auth.sign_in, admin.analytics_viewed) stopped appearing in the feed
+// while transaction-client entries kept working. For the pool, check
+// out one dedicated client and run BEGIN/savepoint/insert/COMMIT on it.
 async function insertActivityLog(queryable, actorUid, action, entityType, entityId = null, details = {}) {
+  const insertSql = `INSERT INTO public.activity_logs (
+        actor_uid, action, entity_type, entity_id, details
+      ) VALUES ($1, $2, $3, $4, $5::jsonb)`
+  const insertParams = [actorUid, action, entityType, entityId, JSON.stringify(details)]
+
+  const logFailure = (error) => {
+    const context = [
+      error.code ? `code=${error.code}` : null,
+      error.constraint ? `constraint=${error.constraint}` : null,
+      error.column ? `column=${error.column}` : null,
+      error.detail ? `detail=${error.detail}` : null,
+    ].filter(Boolean).join(' ')
+    console.error(
+      `Could not write activity log (${action}): ${error.message}${context ? ` [${context}]` : ''}`,
+    )
+  }
+
+  // pg Pool exposes connect(); a checked-out client does not.
+  if (typeof queryable.connect === 'function') {
+    let client
+    try {
+      client = await queryable.connect()
+      await client.query('BEGIN')
+      await client.query('SAVEPOINT activity_log')
+      await client.query(insertSql, insertParams)
+      await client.query('RELEASE SAVEPOINT activity_log')
+      await client.query('COMMIT')
+    } catch (error) {
+      if (client) {
+        try {
+          await client.query('ROLLBACK')
+        } catch {
+          // Connection may already be broken; release below destroys it
+          // if needed. The original error is the one worth logging.
+        }
+      }
+      logFailure(error)
+    } finally {
+      client?.release()
+    }
+    return
+  }
+
   try {
     await queryable.query('SAVEPOINT activity_log')
-    await queryable.query(
-      `INSERT INTO public.activity_logs (
-        actor_uid, action, entity_type, entity_id, details
-      ) VALUES ($1, $2, $3, $4, $5::jsonb)`,
-      [actorUid, action, entityType, entityId, JSON.stringify(details)],
-    )
+    await queryable.query(insertSql, insertParams)
     await queryable.query('RELEASE SAVEPOINT activity_log')
   } catch (error) {
     try {
       await queryable.query('ROLLBACK TO SAVEPOINT activity_log')
       await queryable.query('RELEASE SAVEPOINT activity_log')
     } catch {
-      // Outside a transaction there is no savepoint to roll back to.
+      // Savepoint may not exist if SAVEPOINT itself failed; the caller's
+      // transaction state is then unchanged and still usable.
     }
-    console.error(`Could not write activity log (${action}):`, error.message)
+    logFailure(error)
   }
 }
 
@@ -227,7 +277,9 @@ app.get('/api/admin/analytics', requireFirebaseUser, requireAdmin, async (req, r
         await insertActivityLog(pool, req.firebaseUser.uid, 'admin.analytics_viewed', 'account')
       }
     } catch (logError) {
-      console.error('Could not log analytics view:', logError.message)
+      console.error(
+        `Could not log analytics view: ${logError.message}${logError.code ? ` [code=${logError.code}]` : ''}`,
+      )
     }
 
     const [
