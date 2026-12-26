@@ -377,6 +377,10 @@ function App() {
       setFieldErrors({ fullName: 'Enter your full name.' })
       return
     }
+    if (fullName.length > 80) {
+      setFieldErrors({ fullName: 'Keep your name to 80 characters or fewer.' })
+      return
+    }
     setFieldErrors({})
 
     if (!email) {
@@ -514,6 +518,12 @@ function App() {
   const handleSignOut = async () => {
     setError('')
     setIsSigningOut(true)
+    // Land on Log in (not Create account) with the email prefilled, even if
+    // this session started as a sign-up.
+    const signedOutEmail = user?.email || authEmail
+    authModeRef.current = 'login'
+    setAuthMode('login')
+    if (signedOutEmail) setAuthEmail(signedOutEmail)
 
     try {
       if (user) await recordAuthActivity(user, 'auth.sign_out')
@@ -522,6 +532,7 @@ function App() {
       setConfirmPassword('')
       setNotice('')
       setError('')
+      setIsEditingHotel(false)
       setProfile(initialProfile)
       setHotel(initialHotel)
       setHotelId('')
@@ -558,9 +569,11 @@ function App() {
         <Suspense fallback={<div className="config-screen" role="status">Loading your dashboard…</div>}>
           <RoomDashboard
             user={user}
+            profile={profile}
             hotel={hotel}
             onSignOut={handleSignOut}
             onEditHotel={startEditingHotel}
+            onProfileUpdated={setProfile}
           />
         </Suspense>
         {toastElement}
@@ -665,7 +678,7 @@ function App() {
               )}
 
               <div className="form-heading">
-                {!(step === 'auth' && authMode === 'login') && (
+                {!(step === 'auth' && authMode === 'login') && !isEditingHotel && (
                 <div className="step-indicator" aria-label={`Step ${currentStepNumber} of 3`}>
                   {[1, 2, 3].map((number) => (
                     <span
@@ -677,25 +690,31 @@ function App() {
                 </div>
                 )}
                 <p className="form-eyebrow">
-                  {step === 'auth'
-                    ? authMode === 'signup' ? 'LET’S GET YOU STARTED' : 'WELCOME BACK'
-                    : step === 'profile' ? 'YOUR ADMIN PROFILE' : 'YOUR PROPERTY'}
+                  {isEditingHotel
+                    ? 'HOTEL SETTINGS'
+                    : step === 'auth'
+                      ? authMode === 'signup' ? 'LET’S GET YOU STARTED' : 'WELCOME BACK'
+                      : step === 'profile' ? 'YOUR ADMIN PROFILE' : 'YOUR PROPERTY'}
                 </p>
                 <h1 className="form-title">
-                  {step === 'auth'
-                    ? authMode === 'signup' ? 'Your hotel starts here.' : 'Welcome back.'
-                    : step === 'profile'
-                      ? 'Tell us about yourself.'
-                      : 'Tell us about your hotel.'}
+                  {isEditingHotel
+                    ? 'Hotel settings'
+                    : step === 'auth'
+                      ? authMode === 'signup' ? 'Your hotel starts here.' : 'Welcome back.'
+                      : step === 'profile'
+                        ? 'Tell us about yourself.'
+                        : 'Tell us about your hotel.'}
                 </h1>
                 <p className="form-description">
-                  {step === 'auth'
+                  {isEditingHotel
+                    ? 'Update your property details. Changes apply across your dashboard.'
+                    : step === 'auth'
                     ? authMode === 'signup'
                       ? 'Create your admin account with your email and password. Add your hotel details next.'
                       : 'Sign in securely with the email and password on your admin account.'
-                    : step === 'profile'
-                      ? 'Add your basic details so we can set up your hotel admin profile.'
-                      : 'Add the essentials now. You can complete the rest of your property setup later.'}
+                      : step === 'profile'
+                        ? 'Add your basic details so we can set up your hotel admin profile.'
+                        : 'Add the essentials now. You can complete the rest of your property setup later.'}
                 </p>
               </div>
 

@@ -77,6 +77,16 @@ export function saveProfile(user, profile) {
   })
 }
 
+export function getProfile(user) {
+  return requestApi(user, '/onboarding/profile').then((data) => data.profile)
+}
+
+// Same endpoint as onboarding; the backend keys the profile to the caller's
+// Firebase UID, so a user can only ever read or update their own profile.
+export function updateProfile(user, profile) {
+  return saveProfile(user, profile).then((data) => data.profile)
+}
+
 export function saveHotel(user, hotel) {
   return requestApi(user, '/onboarding/hotel', {
     method: 'PUT',

@@ -1,0 +1,283 @@
+/* User profile screen. Loaded with the lazy dashboard chunk, alongside
+   RoomDashboard.css, whose layout classes (.dashboard-content,
+   .dashboard-heading) it reuses. */
+
+.profile-screen {
+  max-width: 760px;
+}
+
+.profile-card {
+  margin-bottom: 18px;
+  padding: 24px;
+  border: 1px solid #e8e8e1;
+  border-radius: 6px;
+  background: #fffefa;
+  box-shadow: 0 2px 8px rgb(34 49 40 / 2%);
+}
+
+.profile-card h2 {
+  margin: 0 0 14px;
+  color: #2c4034;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.profile-card-description {
+  margin: -6px 0 14px;
+  color: #6d7a6e;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.profile-identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 20px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #eaeae3;
+}
+
+.profile-avatar {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+  place-items: center;
+  border-radius: 50%;
+  background: #ead9bd;
+  color: #6b5534;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.profile-identity-text {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.profile-identity-text strong {
+  overflow: hidden;
+  color: #24382d;
+  font-size: 17px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-identity-text span {
+  overflow: hidden;
+  color: #6d7a6e;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-form {
+  display: grid;
+  gap: 14px;
+}
+
+.profile-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.profile-field label {
+  color: #39483e;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.profile-input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid #e2e4dc;
+  border-radius: 4px;
+  outline: none;
+  background-color: #fff;
+  color: #36483d;
+  font: inherit;
+  /* 16px prevents iOS Safari zooming in on focus. */
+  font-size: 16px;
+}
+
+.profile-input:focus {
+  border-color: #6d947e;
+  box-shadow: 0 0 0 3px rgb(40 93 79 / 9%);
+}
+
+.profile-input::placeholder {
+  color: #5f6a61;
+}
+
+.profile-input[readonly] {
+  background-color: #f4f4ee;
+  color: #5b6c60;
+}
+
+.profile-input.field-error {
+  border-color: #c0564b;
+}
+
+.profile-field-error {
+  margin: 0;
+  color: #b03a30;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.profile-hint {
+  margin: 0;
+  color: #6d7a6e;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.profile-password-field {
+  position: relative;
+  min-width: 0;
+}
+
+.profile-password-field .profile-input {
+  padding-right: 64px;
+}
+
+.profile-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #285d4f;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.profile-password-toggle:hover {
+  background: #eef2ea;
+}
+
+.profile-form-error {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #ecc9c4;
+  border-radius: 4px;
+  background: #fdf1ef;
+  color: #9c352c;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.profile-save-button,
+.profile-cancel-button,
+.profile-signout-button {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 18px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.profile-save-button {
+  border: 1px solid #285d4f;
+  background: #285d4f;
+  color: #fffefa;
+}
+
+.profile-save-button:hover:not(:disabled) {
+  background: #214e42;
+}
+
+.profile-cancel-button {
+  border: 1px solid #d8dcd2;
+  background: transparent;
+  color: #41544a;
+}
+
+.profile-cancel-button:hover:not(:disabled) {
+  background: #f1f3ec;
+}
+
+.profile-save-button:disabled,
+.profile-cancel-button:disabled,
+.profile-signout-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.profile-signout-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.profile-signout-card h2 {
+  margin-bottom: 6px;
+}
+
+.profile-signout-card .profile-card-description {
+  margin: 0;
+}
+
+.profile-signout-button {
+  border: 1px solid #c0564b;
+  background: transparent;
+  color: #a63a30;
+}
+
+.profile-signout-button:hover:not(:disabled) {
+  background: #fdf1ef;
+}
+
+@media (max-width: 560px) {
+  .profile-card {
+    padding: 18px 16px;
+  }
+
+  .profile-avatar {
+    width: 48px;
+    height: 48px;
+    flex-basis: 48px;
+    font-size: 16px;
+  }
+
+  .profile-actions {
+    flex-direction: column-reverse;
+  }
+
+  .profile-save-button,
+  .profile-cancel-button,
+  .profile-signout-button {
+    width: 100%;
+  }
+}

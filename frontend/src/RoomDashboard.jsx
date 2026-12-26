@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoom, deleteRoom, getRooms, updateRoom, updateRoomStatus } from './api'
 import ReservationManager from './ReservationManager'
+import ProfileScreen from './ProfileScreen'
+import { getInitials } from './profileUtils'
 import { ConfirmDialog } from './ConfirmDialog'
 import { useFocusTrap, useSlashSearch, useToast } from './ux'
 import './RoomDashboard.css'
@@ -57,7 +59,7 @@ function RoomIcon({ name }) {
   )
 }
 
-function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
+function RoomDashboard({ user, profile, hotel, onSignOut, onEditHotel, onProfileUpdated }) {
   const [rooms, setRooms] = useState([])
   const [activeView, setActiveView] = useState('rooms')
   const [bookingRoomId, setBookingRoomId] = useState('')
@@ -315,12 +317,30 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
             </svg>
             Reservations
           </button>
+          <button
+            className={activeView === 'profile' ? 'dashboard-nav-link active' : 'dashboard-nav-link'}
+            type="button"
+            onClick={() => setActiveView('profile')}
+            aria-current={activeView === 'profile' ? 'page' : undefined}
+          >
+            <RoomIcon name="person" />
+            Profile
+          </button>
         </nav>
 
         <div className="sidebar-bottom">
-          <button className="sidebar-user" type="button" onClick={() => setIsSignOutConfirmOpen(true)} disabled={isSigningOut} aria-label="Sign out">
-            <span className="user-avatar">{(user.email || 'H').charAt(0).toUpperCase()}</span>
-            <span><strong>{user.email}</strong><small>{isSigningOut ? 'Signing out…' : 'Sign out'}</small></span>
+          <button
+            className="sidebar-user"
+            type="button"
+            onClick={() => setActiveView('profile')}
+            aria-label={`Your profile, ${profile.fullName || user.email}`}
+            aria-current={activeView === 'profile' ? 'page' : undefined}
+          >
+            <span className="user-avatar">{getInitials(profile.fullName, user.email)}</span>
+            <span>
+              <strong title={profile.fullName || user.email}>{profile.fullName || user.email}</strong>
+              <small>{profile.role || 'Owner'}</small>
+            </span>
             <span className="user-menu" aria-hidden="true">···</span>
           </button>
         </div>
@@ -328,12 +348,20 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
 
       <section className="dashboard-main" id="rooms">
         <header className="dashboard-topbar">
-          <div className="breadcrumbs"><span>Property</span><span>/</span><strong>{activeView === 'rooms' ? 'Rooms' : 'Reservations'}</strong></div>
+          <div className="breadcrumbs"><span>Property</span><span>/</span><strong>{activeView === 'rooms' ? 'Rooms' : activeView === 'reservations' ? 'Reservations' : 'Profile'}</strong></div>
           <div className="topbar-actions">
             <button className="topbar-link" type="button" onClick={onEditHotel}>Hotel settings</button>
             <span className="topbar-divider" />
             <span className="topbar-date">{todayLabel}</span>
-            <span className="topbar-avatar">{(user.email || 'H').charAt(0).toUpperCase()}</span>
+            <button
+              className="topbar-avatar topbar-avatar-button"
+              type="button"
+              onClick={() => setActiveView('profile')}
+              aria-label={`Your profile, ${profile.fullName || user.email}`}
+              aria-current={activeView === 'profile' ? 'page' : undefined}
+            >
+              {getInitials(profile.fullName, user.email)}
+            </button>
           </div>
         </header>
 
@@ -542,6 +570,16 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
 
           <p className="dashboard-footnote">Room inventory is securely saved to your hotel account.</p>
         </div>
+        ) : activeView === 'profile' ? (
+          <ProfileScreen
+            user={user}
+            profile={profile}
+            hotel={hotel}
+            onProfileUpdated={onProfileUpdated}
+            onRequestSignOut={() => setIsSignOutConfirmOpen(true)}
+            isSigningOut={isSigningOut}
+            showToast={showToast}
+          />
         ) : (
           <ReservationManager
             user={user}

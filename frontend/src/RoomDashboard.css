@@ -257,14 +257,25 @@
 }
 
 .topbar-avatar {
-  width: 30px;
-  height: 38px;
-  flex-basis: 30px;
+  width: 34px;
+  height: 34px;
+  flex-basis: 34px;
   border-radius: 50%;
-  background: #e6e9dc;
-  color: #45634e;
+  background: #ead9bd;
+  color: #6b5534;
   font-family: 'DM Sans', sans-serif;
   font-size: 11px;
+  font-weight: 600;
+}
+
+.topbar-avatar-button {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.topbar-avatar-button:hover {
+  background: #e2cda6;
 }
 
 .dashboard-content {
@@ -1433,10 +1444,17 @@
   }
 
   .dashboard-nav-link {
-    min-width: 130px;
+    min-width: 0;
     min-height: 41px;
+    flex: 1 1 0;
     justify-content: center;
-    padding: 0 17px;
+    gap: 7px;
+    padding: 0 6px;
+    white-space: nowrap;
+  }
+
+  .dashboard-nav-link .nav-count {
+    margin-left: 0;
   }
 
   .dashboard-nav-link.active {
