@@ -875,7 +875,7 @@
   cursor: pointer;
 }
 
-.haven-toast {
+.roombook-toast {
   position: fixed;
   z-index: 40;
   right: 20px;
@@ -892,7 +892,7 @@
   font-size: 14px;
 }
 
-.haven-toast button {
+.roombook-toast button {
   padding: 4px 6px;
   border: 0;
   background: transparent;

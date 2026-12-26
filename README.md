@@ -1,6 +1,6 @@
-# Hotel Management
+# Roombook
 
-A hotel property-management system, developed one verified feature at a time.
+Roombook is the simple digital register for independent hotels — a hotel property-management system for rooms, reservations, and guest check-in/check-out, developed one verified feature at a time.
 
 ## Current scaffold
 

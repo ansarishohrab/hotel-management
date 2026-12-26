@@ -206,7 +206,7 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
   const handleRoomStatusChange = (room, event) => applyRoomStatus(room, event.target.value)
 
   const handleSignOut = async () => {
-    if (!window.confirm('Sign out of Haven?')) return
+    if (!window.confirm('Sign out of Roombook?')) return
     setIsSigningOut(true)
     try {
       await onSignOut()
@@ -218,14 +218,14 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
   return (
     <main className="room-dashboard">
       <aside className="dashboard-sidebar">
-        <a className="dashboard-brand" href="#rooms" aria-label="Haven rooms">
+        <a className="dashboard-brand" href="#rooms" aria-label="Roombook rooms">
           <span className="dashboard-brand-icon" aria-hidden="true">
             <svg viewBox="0 0 32 32" fill="none">
               <path d="M5 26V12.5L16 5l11 7.5V26H5Z" />
               <path d="M12 26v-8h8v8M10 13h.01M16 13h.01M22 13h.01" />
             </svg>
           </span>
-          <span>haven<span>.</span></span>
+          <span>roombook<span>.</span></span>
         </a>
 
         <p className="sidebar-label">PROPERTY</p>
