@@ -70,7 +70,7 @@ export function useToast() {
   useEffect(() => () => window.clearTimeout(timerRef.current), [])
 
   const toastElement = toast ? (
-    <div className="roombook-toast" role="status" aria-live="polite">
+    <div className="roomchart-toast" role="status" aria-live="polite">
       <span>{toast.message}</span>
       {toast.action && (
         <button

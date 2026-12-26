@@ -90,7 +90,7 @@ const legalContent = {
     title: 'Terms of Service',
     body: [
       'Placeholder terms — replace with your final legal text before launch.',
-      'Roombook helps independent hotels manage rooms, reservations and guest check-in/check-out. You are responsible for the accuracy of the property, room and guest details you enter, and for keeping your account credentials secure.',
+      'Roomchart helps independent hotels manage rooms, reservations and guest check-in/check-out. You are responsible for the accuracy of the property, room and guest details you enter, and for keeping your account credentials secure.',
       'The service is provided as-is. We may update features and these terms; continued use after an update means you accept the revised terms.',
     ],
   },
@@ -106,14 +106,14 @@ const legalContent = {
 
 function BrandMark({ onClick }) {
   return (
-    <button className="brand brand-button" type="button" onClick={onClick} aria-label="Roombook home">
+    <button className="brand brand-button" type="button" onClick={onClick} aria-label="Roomchart home">
       <span className="brand-icon" aria-hidden="true">
         <svg viewBox="0 0 32 32" fill="none">
           <path d="M5 26V12.5L16 5l11 7.5V26H5Z" />
           <path d="M12 26v-8h8v8M10 13h.01M16 13h.01M22 13h.01" />
         </svg>
       </span>
-      <span>roombook<span className="brand-period">.</span></span>
+      <span>roomchart<span className="brand-period">.</span></span>
     </button>
   )
 }
@@ -550,7 +550,7 @@ function App() {
   if (!auth) {
     return (
       <main className="config-screen">
-        <h1>Roombook needs a little configuration</h1>
+        <h1>Roomchart needs a little configuration</h1>
         <p>
           This deployment is missing its Firebase configuration, so sign-in is
           unavailable. Add the following environment variables and redeploy:
@@ -584,10 +584,10 @@ function App() {
   return (
     <main className="signup-shell container-fluid p-0">
       <div className="row g-0 min-vh-100">
-      <section className="story-panel col-lg-5 d-none d-lg-flex" aria-label="About Roombook">
+      <section className="story-panel col-lg-5 d-none d-lg-flex" aria-label="About Roomchart">
         <div className="story-top">
           <BrandMark onClick={goHome} />
-          <span className="story-label">A better way to host</span>
+          <span className="story-label">Every room, at a glance</span>
         </div>
 
         <div className="story-content">
@@ -640,7 +640,7 @@ function App() {
             >
               {authMode === 'signup'
                 ? <>Already have an account? <span>Log in</span></>
-                : <>New to Roombook? <span>Create account</span></>}
+                : <>New to Roomchart? <span>Create account</span></>}
             </button>
           )}
         </div>
@@ -649,7 +649,7 @@ function App() {
           {isCheckingSession ? (
             <div className="completion text-center" role="status" aria-live="polite">
               <span className="spinner-border onboarding-spinner" aria-hidden="true" />
-              <p className="form-description mt-3">Loading Roombook…</p>
+              <p className="form-description mt-3">Loading Roomchart…</p>
             </div>
           ) : step === 'done' ? (
             <div className="completion">
@@ -966,7 +966,7 @@ function App() {
         </div>
 
         <div className="form-footer">
-          <span>© 2026 Roombook</span>
+          <span>© 2026 Roomchart</span>
           <span className="footer-dot" />
           <span>Made for the people who make a stay.</span>
         </div>
@@ -975,7 +975,7 @@ function App() {
       {legalKind && <LegalModal kind={legalKind} onClose={() => setLegalKind(null)} />}
       {isSignOutConfirmOpen && (
         <ConfirmDialog
-          title="Sign out of Roombook?"
+          title="Sign out of Roomchart?"
           message="You can sign back in any time with your email and password."
           confirmLabel="Sign out"
           pending={isSigningOut}

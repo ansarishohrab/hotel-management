@@ -275,14 +275,14 @@ function RoomDashboard({ user, profile, hotel, onSignOut, onEditHotel, onProfile
   return (
     <main className="room-dashboard">
       <aside className="dashboard-sidebar">
-        <a className="dashboard-brand" href="#rooms" aria-label="Roombook rooms">
+        <a className="dashboard-brand" href="#rooms" aria-label="Roomchart rooms">
           <span className="dashboard-brand-icon" aria-hidden="true">
             <svg viewBox="0 0 32 32" fill="none">
               <path d="M5 26V12.5L16 5l11 7.5V26H5Z" />
               <path d="M12 26v-8h8v8M10 13h.01M16 13h.01M22 13h.01" />
             </svg>
           </span>
-          <span>roombook<span>.</span></span>
+          <span>roomchart<span>.</span></span>
         </a>
 
         <p className="sidebar-label">PROPERTY</p>
@@ -694,7 +694,7 @@ function RoomDashboard({ user, profile, hotel, onSignOut, onEditHotel, onProfile
       )}
       {isSignOutConfirmOpen && (
         <ConfirmDialog
-          title="Sign out of Roombook?"
+          title="Sign out of Roomchart?"
           message="You can sign back in any time with your email and password."
           confirmLabel="Sign out"
           pending={isSigningOut}

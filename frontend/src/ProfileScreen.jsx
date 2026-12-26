@@ -234,7 +234,7 @@ function ProfileScreen({ user, profile, hotel, onProfileUpdated, onRequestSignOu
               aria-describedby="profile-email-hint"
             />
             <p className="profile-hint" id="profile-email-hint">
-              This is the email you sign in with. It can’t be changed in Roombook yet.
+              This is the email you sign in with. It can’t be changed in Roomchart yet.
             </p>
           </div>
 
