@@ -182,6 +182,7 @@ function describeActivity(row) {
     case 'auth.sign_up': return `${actor} created an account`
     case 'auth.sign_in': return `${actor} signed in`
     case 'auth.sign_out': return `${actor} signed out`
+    case 'admin.analytics_viewed': return `${actor} viewed analytics`
     case 'profile.created': return `${actor} set up their profile`
     case 'profile.updated': return `${actor} updated their profile`
     case 'profile.saved': return `${actor} saved their profile`
@@ -207,6 +208,28 @@ app.get('/api/admin/analytics', requireFirebaseUser, requireAdmin, async (req, r
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50))
 
   try {
+    // Record the analytics view itself before reading the feed, so the
+    // newest entry is always current. Sign-in logging races this fetch
+    // (the auth-state listener mounts the page while the sign-in activity
+    // POST is still in flight, and a restored session logs no sign-in at
+    // all), which left the feed looking hours stale. Deduped to one entry
+    // per admin per 5 minutes so range switches and refreshes don't spam
+    // the feed. Logging failure must never block analytics.
+    try {
+      const recentView = await pool.query(
+        `SELECT 1 FROM public.activity_logs
+          WHERE actor_uid = $1 AND action = 'admin.analytics_viewed'
+            AND created_at > NOW() - INTERVAL '5 minutes'
+          LIMIT 1`,
+        [req.firebaseUser.uid],
+      )
+      if (recentView.rows.length === 0) {
+        await insertActivityLog(pool, req.firebaseUser.uid, 'admin.analytics_viewed', 'account')
+      }
+    } catch (logError) {
+      console.error('Could not log analytics view:', logError.message)
+    }
+
     const [
       totalsResult,
       growthResult,
