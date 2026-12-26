@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -6,9 +6,12 @@ import {
   signInWithEmailAndPassword,
   signOut,
 } from '@firebase/auth'
-import { auth } from './firebase'
+import { auth, missingFirebaseVariables } from './firebase'
 import { ApiError, getOnboarding, logActivity, saveHotel, saveProfile } from './api'
-import RoomDashboard from './RoomDashboard'
+import { useFocusTrap, useToast } from './ux'
+
+// Lazy-load the dashboard so the auth screen ships a smaller initial bundle.
+const RoomDashboard = lazy(() => import('./RoomDashboard'))
 import './App.css'
 
 const initialProfile = {
@@ -73,9 +76,36 @@ const benefits = [
   },
 ]
 
-function BrandMark() {
+const countries = [
+  'India', 'United States', 'United Kingdom', 'United Arab Emirates', 'Singapore',
+  'Australia', 'Canada', 'Germany', 'France', 'Spain', 'Italy', 'Netherlands',
+  'Switzerland', 'Japan', 'Thailand', 'Malaysia', 'Indonesia', 'Vietnam',
+  'Sri Lanka', 'Nepal', 'Bangladesh', 'Pakistan', 'South Africa', 'New Zealand',
+  'Ireland', 'Portugal', 'Greece', 'Turkey', 'Qatar', 'Saudi Arabia', 'Other',
+]
+
+const legalContent = {
+  terms: {
+    title: 'Terms of Service',
+    body: [
+      'Placeholder terms — replace with your final legal text before launch.',
+      'Haven helps independent hotels manage rooms, reservations and guest check-in/check-out. You are responsible for the accuracy of the property, room and guest details you enter, and for keeping your account credentials secure.',
+      'The service is provided as-is. We may update features and these terms; continued use after an update means you accept the revised terms.',
+    ],
+  },
+  privacy: {
+    title: 'Privacy Policy',
+    body: [
+      'Placeholder privacy policy — replace with your final legal text before launch.',
+      'We store your admin profile, hotel details, room inventory and reservation records so the dashboard can work. Passwords are handled by Firebase Authentication and are never stored in our database.',
+      'Guest contact details you enter are used only to manage that guest’s stay. Contact the property owner to request correction or deletion of your data.',
+    ],
+  },
+}
+
+function BrandMark({ onClick }) {
   return (
-    <a className="brand" href="#" aria-label="Haven home">
+    <button className="brand brand-button" type="button" onClick={onClick} aria-label="Haven home">
       <span className="brand-icon" aria-hidden="true">
         <svg viewBox="0 0 32 32" fill="none">
           <path d="M5 26V12.5L16 5l11 7.5V26H5Z" />
@@ -83,7 +113,64 @@ function BrandMark() {
         </svg>
       </span>
       <span>haven<span className="brand-period">.</span></span>
-    </a>
+    </button>
+  )
+}
+
+function LegalModal({ kind, onClose }) {
+  const dialogRef = useRef(null)
+  useFocusTrap(dialogRef, true)
+  useEffect(() => {
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [onClose])
+  const content = legalContent[kind]
+  return (
+    <div className="legal-backdrop" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) onClose()
+    }}>
+      <section ref={dialogRef} className="legal-modal" role="dialog" aria-modal="true" aria-labelledby="legal-title">
+        <button autoFocus className="legal-close" type="button" onClick={onClose} aria-label="Close dialog">×</button>
+        <h2 id="legal-title">{content.title}</h2>
+        {content.body.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+      </section>
+    </div>
+  )
+}
+
+function PasswordField({ id, label, value, onChange, autoComplete, placeholder, error }) {
+  const [isVisible, setIsVisible] = useState(false)
+  return (
+    <>
+      <label className="form-label onboarding-label" htmlFor={id}>{label}</label>
+      <div className="password-field">
+        <input
+          className={`form-control onboarding-control${error ? ' field-error' : ''}`}
+          id={id}
+          type={isVisible ? 'text' : 'password'}
+          autoComplete={autoComplete}
+          placeholder={placeholder}
+          value={value}
+          onChange={onChange}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${id}-error` : undefined}
+          required
+        />
+        <button
+          className="password-toggle"
+          type="button"
+          onClick={() => setIsVisible((current) => !current)}
+          aria-label={isVisible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          aria-pressed={isVisible}
+        >
+          {isVisible ? 'Hide' : 'Show'}
+        </button>
+      </div>
+      {error && <p className="field-error-text" id={`${id}-error`} role="alert">{error}</p>}
+    </>
   )
 }
 
@@ -98,16 +185,22 @@ function App() {
   const [user, setUser] = useState(null)
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false)
   const [isSendingPasswordReset, setIsSendingPasswordReset] = useState(false)
-  const [isCheckingSession, setIsCheckingSession] = useState(true)
+  const [isCheckingSession, setIsCheckingSession] = useState(Boolean(auth))
   const [isSavingProfile, setIsSavingProfile] = useState(false)
   const [isSavingHotel, setIsSavingHotel] = useState(false)
   const [profile, setProfile] = useState(initialProfile)
   const [hotel, setHotel] = useState(initialHotel)
   const [hotelId, setHotelId] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
+  const [legalKind, setLegalKind] = useState(null)
+  const [isEditingHotel, setIsEditingHotel] = useState(false)
+  const hotelSnapshotRef = useRef(null)
+  const { showToast, toastElement } = useToast()
   const authModeRef = useRef('signup')
   const pendingAuthNoticeRef = useRef('')
 
   useEffect(() => {
+    if (!auth) return undefined
     let active = true
     const unsubscribe = onAuthStateChanged(auth, (authUser) => {
       if (!active) return
@@ -199,21 +292,21 @@ function App() {
     event.preventDefault()
     const email = authEmail.trim().toLowerCase()
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError('Enter a valid email address.')
+    const errors = {}
+    if (!email) errors.email = 'Enter your email address.'
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Enter a valid email address.'
+    if (!authPassword) errors.password = 'Enter your password.'
+    else if (authPassword.length < 6) errors.password = 'Enter a password with at least 6 characters.'
+    if (authMode === 'signup' && authPassword && authPassword !== confirmPassword) {
+      errors.confirmPassword = 'Your passwords do not match.'
+    }
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors)
+      setError('')
       return
     }
 
-    if (authPassword.length < 6) {
-      setError('Enter a password with at least 6 characters.')
-      return
-    }
-
-    if (authMode === 'signup' && authPassword !== confirmPassword) {
-      setError('Your passwords do not match.')
-      return
-    }
-
+    setFieldErrors({})
     setError('')
     setNotice('')
     setIsSubmittingAuth(true)
@@ -242,10 +335,15 @@ function App() {
   const handlePasswordReset = async () => {
     const email = authEmail.trim().toLowerCase()
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError('Enter your account email address first.')
+    if (!email) {
+      setFieldErrors({ email: 'Enter your email address first, then tap Forgot password.' })
       return
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setFieldErrors({ email: 'Enter a valid email address first, then tap Forgot password.' })
+      return
+    }
+    setFieldErrors({})
 
     setError('')
     setNotice('')
@@ -273,9 +371,10 @@ function App() {
     const email = user.email || ''
 
     if (fullName.length < 2) {
-      setError('Enter your full name.')
+      setFieldErrors({ fullName: 'Enter your full name.' })
       return
     }
+    setFieldErrors({})
 
     if (!email) {
       setError('Your Firebase account must have an email address.')
@@ -291,6 +390,7 @@ function App() {
         role: profile.role,
       })
       setProfile((currentProfile) => ({ ...currentProfile, fullName, email }))
+      showToast('Profile saved.')
       setStep('hotel')
     } catch (saveError) {
       setError(getFirebaseErrorMessage(saveError, 'Could not save your profile.'))
@@ -311,10 +411,15 @@ function App() {
     const street = hotel.address.trim()
     const city = hotel.city.trim()
 
-    if (!name || !street || !city) {
-      setError('Enter the hotel name, street address, and city.')
+    const errors = {}
+    if (!name) errors.hotelName = 'Enter the hotel or property name.'
+    if (!street) errors.hotelAddress = 'Enter the street address.'
+    if (!city) errors.hotelCity = 'Enter the city.'
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors)
       return
     }
+    setFieldErrors({})
 
     setError('')
     setIsSavingHotel(true)
@@ -333,6 +438,8 @@ function App() {
         },
       })
       setHotelId(savedHotel.id)
+      setIsEditingHotel(false)
+      showToast('Hotel details saved.')
       setStep('done')
     } catch (saveError) {
       setError(getFirebaseErrorMessage(saveError, 'Could not save your hotel details.'))
@@ -341,7 +448,15 @@ function App() {
     }
   }
 
+  const clearFieldError = (field) => setFieldErrors((current) => {
+    if (!current[field]) return current
+    const next = { ...current }
+    delete next[field]
+    return next
+  })
+
   const updateProfile = (field) => (event) => {
+    clearFieldError(field)
     setProfile((currentProfile) => ({
       ...currentProfile,
       [field]: event.target.value,
@@ -350,6 +465,7 @@ function App() {
   }
 
   const updateHotel = (field) => (event) => {
+    clearFieldError({ name: 'hotelName', address: 'hotelAddress', city: 'hotelCity' }[field] || field)
     setHotel((currentHotel) => ({
       ...currentHotel,
       [field]: event.target.value,
@@ -363,8 +479,33 @@ function App() {
     setAuthPassword('')
     setConfirmPassword('')
     setError('')
+    setFieldErrors({})
     setNotice('')
     setStep('auth')
+  }
+
+  const goHome = () => {
+    setLegalKind(null)
+    if (!user) {
+      switchAuthMode('signup')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }
+
+  const startEditingHotel = () => {
+    hotelSnapshotRef.current = hotel
+    setIsEditingHotel(true)
+    setFieldErrors({})
+    setError('')
+    setStep('hotel')
+  }
+
+  const cancelEditingHotel = () => {
+    if (hotelSnapshotRef.current) setHotel(hotelSnapshotRef.current)
+    setIsEditingHotel(false)
+    setFieldErrors({})
+    setError('')
+    setStep('done')
   }
 
   const handleSignOut = async () => {
@@ -388,14 +529,35 @@ function App() {
 
   const currentStepNumber = step === 'auth' ? 1 : step === 'profile' ? 2 : 3
 
+  if (!auth) {
+    return (
+      <main className="config-screen">
+        <h1>Haven needs a little configuration</h1>
+        <p>
+          This deployment is missing its Firebase configuration, so sign-in is
+          unavailable. Add the following environment variables and redeploy:
+        </p>
+        <ul>
+          {missingFirebaseVariables.map((name) => <li key={name}><code>{name}</code></li>)}
+        </ul>
+        <p>See <code>frontend/.env.example</code> for the full list.</p>
+      </main>
+    )
+  }
+
   if (!isCheckingSession && user && step === 'done') {
     return (
-      <RoomDashboard
-        user={user}
-        hotel={hotel}
-        onSignOut={handleSignOut}
-        onEditHotel={() => setStep('hotel')}
-      />
+      <>
+        <Suspense fallback={<div className="config-screen" role="status">Loading your dashboard…</div>}>
+          <RoomDashboard
+            user={user}
+            hotel={hotel}
+            onSignOut={handleSignOut}
+            onEditHotel={startEditingHotel}
+          />
+        </Suspense>
+        {toastElement}
+      </>
     )
   }
 
@@ -404,13 +566,13 @@ function App() {
       <div className="row g-0 min-vh-100">
       <section className="story-panel col-lg-5 d-none d-lg-flex" aria-label="About Haven">
         <div className="story-top">
-          <BrandMark />
+          <BrandMark onClick={goHome} />
           <span className="story-label">A better way to host</span>
         </div>
 
         <div className="story-content">
           <p className="eyebrow"><span /> MADE FOR INDEPENDENT HOTELS</p>
-          <h1>Make room<br />for <em>better</em> days.</h1>
+          <p className="story-headline">Make room<br />for <em>better</em> days.</p>
           <p className="story-description">
             The little things that make running your hotel feel a whole lot
             easier.
@@ -440,7 +602,7 @@ function App() {
 
       <section className="form-panel col-12 col-lg-7" aria-label="Sign in or create your account">
         <div className="form-top">
-          <span className="mobile-brand d-lg-none"><BrandMark /></span>
+          <span className="mobile-brand d-lg-none"><BrandMark onClick={goHome} /></span>
           {user ? (
             <button className="text-button header-signout" type="button" onClick={handleSignOut}>
               Sign out
@@ -462,13 +624,13 @@ function App() {
           {isCheckingSession ? (
             <div className="completion text-center" role="status" aria-live="polite">
               <span className="spinner-border onboarding-spinner" aria-hidden="true" />
-              <p className="form-description mt-3">Loading your saved setup…</p>
+              <p className="form-description mt-3">Loading Haven…</p>
             </div>
           ) : step === 'done' ? (
             <div className="completion">
               <div className="completion-icon" aria-hidden="true">✓</div>
               <p className="form-eyebrow">SETUP COMPLETE</p>
-              <h2>Your hotel is ready.</h2>
+              <h1 className="form-title">Your hotel is ready.</h1>
               <p className="form-description">
                 Your admin profile and hotel details have been saved securely.
               </p>
@@ -491,6 +653,7 @@ function App() {
               )}
 
               <div className="form-heading">
+                {!(step === 'auth' && authMode === 'login') && (
                 <div className="step-indicator" aria-label={`Step ${currentStepNumber} of 3`}>
                   {[1, 2, 3].map((number) => (
                     <span
@@ -500,18 +663,19 @@ function App() {
                   ))}
                   <span>STEP 0{currentStepNumber} <i>/ 03</i></span>
                 </div>
+                )}
                 <p className="form-eyebrow">
                   {step === 'auth'
                     ? authMode === 'signup' ? 'LET’S GET YOU STARTED' : 'WELCOME BACK'
                     : step === 'profile' ? 'YOUR ADMIN PROFILE' : 'YOUR PROPERTY'}
                 </p>
-                <h2>
+                <h1 className="form-title">
                   {step === 'auth'
                     ? authMode === 'signup' ? 'Your hotel starts here.' : 'Welcome back.'
                     : step === 'profile'
                       ? 'Tell us about yourself.'
                       : 'Tell us about your hotel.'}
-                </h2>
+                </h1>
                 <p className="form-description">
                   {step === 'auth'
                     ? authMode === 'signup'
@@ -527,7 +691,7 @@ function App() {
                 <form className="signup-form d-flex flex-column" onSubmit={handleAuthSubmit} noValidate>
                   <label className="form-label" htmlFor="auth-email">Email address</label>
                   <input
-                    className={`form-control onboarding-control${error ? ' field-error' : ''}`}
+                    className={`form-control onboarding-control${fieldErrors.email ? ' field-error' : ''}`}
                     id="auth-email"
                     type="email"
                     autoComplete="email"
@@ -535,45 +699,45 @@ function App() {
                     value={authEmail}
                     onChange={(event) => {
                       setAuthEmail(event.target.value)
+                      clearFieldError('email')
                       setError('')
                       setNotice('')
                     }}
-                    aria-invalid={Boolean(error)}
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={fieldErrors.email ? 'auth-email-error' : undefined}
                     required
                   />
-                  <label className="form-label onboarding-label" htmlFor="auth-password">Password</label>
-                  <input
-                    className={`form-control onboarding-control${error ? ' field-error' : ''}`}
+                  {fieldErrors.email && <p className="field-error-text" id="auth-email-error" role="alert">{fieldErrors.email}</p>}
+                  <PasswordField
                     id="auth-password"
-                    type="password"
-                    autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
-                    placeholder={authMode === 'signup' ? 'At least 6 characters' : 'Your password'}
+                    label="Password"
                     value={authPassword}
                     onChange={(event) => {
                       setAuthPassword(event.target.value)
+                      clearFieldError('password')
                       setError('')
                     }}
-                    aria-invalid={Boolean(error)}
-                    required
+                    autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                    placeholder={authMode === 'signup' ? 'At least 6 characters' : 'Your password'}
+                    error={fieldErrors.password}
                   />
+                  {authMode === 'signup' && (
+                    <p className="password-hint">Use at least 6 characters — longer is stronger.</p>
+                  )}
                   {authMode === 'signup' ? (
-                    <>
-                      <label className="form-label onboarding-label" htmlFor="confirm-password">Confirm password</label>
-                      <input
-                        className={`form-control onboarding-control${error ? ' field-error' : ''}`}
-                        id="confirm-password"
-                        type="password"
-                        autoComplete="new-password"
-                        placeholder="Re-enter your password"
-                        value={confirmPassword}
-                        onChange={(event) => {
-                          setConfirmPassword(event.target.value)
-                          setError('')
-                        }}
-                        aria-invalid={Boolean(error)}
-                        required
-                      />
-                    </>
+                    <PasswordField
+                      id="confirm-password"
+                      label="Confirm password"
+                      value={confirmPassword}
+                      onChange={(event) => {
+                        setConfirmPassword(event.target.value)
+                        clearFieldError('confirmPassword')
+                        setError('')
+                      }}
+                      autoComplete="new-password"
+                      placeholder="Re-enter your password"
+                      error={fieldErrors.confirmPassword}
+                    />
                   ) : (
                     <button
                       className="text-button password-reset"
@@ -596,7 +760,7 @@ function App() {
                   </button>
                   {authMode === 'signup' && (
                     <p className="terms text-center">
-                      By continuing, you agree to our <a href="#terms" onClick={(event) => event.preventDefault()}>Terms</a> and <a href="#privacy" onClick={(event) => event.preventDefault()}>Privacy Policy</a>.
+                      By continuing, you agree to our <button className="terms-link" type="button" onClick={() => setLegalKind('terms')}>Terms</button> and <button className="terms-link" type="button" onClick={() => setLegalKind('privacy')}>Privacy Policy</button>.
                     </p>
                   )}
                 </form>
@@ -608,15 +772,18 @@ function App() {
                   </div>
                   <label className="form-label" htmlFor="full-name">Your full name</label>
                   <input
-                    className="form-control onboarding-control"
+                    className={`form-control onboarding-control${fieldErrors.fullName ? ' field-error' : ''}`}
                     id="full-name"
                     type="text"
                     autoComplete="name"
                     placeholder="e.g. Alex Morgan"
                     value={profile.fullName}
                     onChange={updateProfile('fullName')}
+                    aria-invalid={Boolean(fieldErrors.fullName)}
+                    aria-describedby={fieldErrors.fullName ? 'full-name-error' : undefined}
                     required
                   />
+                  {fieldErrors.fullName && <p className="field-error-text" id="full-name-error" role="alert">{fieldErrors.fullName}</p>}
                   <label className="form-label onboarding-label" htmlFor="role">Your role</label>
                   <select
                     className="form-select onboarding-control"
@@ -641,15 +808,18 @@ function App() {
                     <div className="col-12">
                       <label className="form-label" htmlFor="hotel-name">Hotel or property name</label>
                       <input
-                        className="form-control onboarding-control"
+                        className={`form-control onboarding-control${fieldErrors.hotelName ? ' field-error' : ''}`}
                         id="hotel-name"
                         type="text"
                         autoComplete="organization"
                         placeholder="e.g. The Garden House"
                         value={hotel.name}
                         onChange={updateHotel('name')}
+                        aria-invalid={Boolean(fieldErrors.hotelName)}
+                        aria-describedby={fieldErrors.hotelName ? 'hotel-name-error' : undefined}
                         required
                       />
+                      {fieldErrors.hotelName && <p className="field-error-text" id="hotel-name-error" role="alert">{fieldErrors.hotelName}</p>}
                     </div>
                     <div className="col-12">
                       <label className="form-label onboarding-label" htmlFor="property-type">Property type</label>
@@ -668,27 +838,33 @@ function App() {
                     <div className="col-12">
                       <label className="form-label onboarding-label" htmlFor="hotel-address">Street address</label>
                       <input
-                        className="form-control onboarding-control"
+                        className={`form-control onboarding-control${fieldErrors.hotelAddress ? ' field-error' : ''}`}
                         id="hotel-address"
                         type="text"
                         autoComplete="street-address"
                         placeholder="Building, street, and area"
                         value={hotel.address}
                         onChange={updateHotel('address')}
+                        aria-invalid={Boolean(fieldErrors.hotelAddress)}
+                        aria-describedby={fieldErrors.hotelAddress ? 'hotel-address-error' : undefined}
                         required
                       />
+                      {fieldErrors.hotelAddress && <p className="field-error-text" id="hotel-address-error" role="alert">{fieldErrors.hotelAddress}</p>}
                     </div>
                     <div className="col-12 col-sm-6">
                       <label className="form-label onboarding-label" htmlFor="hotel-city">City</label>
                       <input
-                        className="form-control onboarding-control"
+                        className={`form-control onboarding-control${fieldErrors.hotelCity ? ' field-error' : ''}`}
                         id="hotel-city"
                         type="text"
                         autoComplete="address-level2"
                         value={hotel.city}
                         onChange={updateHotel('city')}
+                        aria-invalid={Boolean(fieldErrors.hotelCity)}
+                        aria-describedby={fieldErrors.hotelCity ? 'hotel-city-error' : undefined}
                         required
                       />
+                      {fieldErrors.hotelCity && <p className="field-error-text" id="hotel-city-error" role="alert">{fieldErrors.hotelCity}</p>}
                     </div>
                     <div className="col-12 col-sm-6">
                       <label className="form-label onboarding-label" htmlFor="hotel-region">State / region</label>
@@ -721,16 +897,22 @@ function App() {
                         value={hotel.country}
                         onChange={updateHotel('country')}
                       >
-                        <option>India</option>
-                        <option>United States</option>
+                        {countries.map((country) => <option key={country}>{country}</option>)}
+                        {!countries.includes(hotel.country) && <option>{hotel.country}</option>}
                       </select>
                     </div>
                   </div>
                   {error && <p className="form-error" role="alert">{error}</p>}
                   <div className="wizard-actions">
-                    <button className="text-button" type="button" onClick={() => setStep('profile')}>
-                      ← Back
-                    </button>
+                    {isEditingHotel ? (
+                      <button className="text-button" type="button" onClick={cancelEditingHotel} disabled={isSavingHotel}>
+                        Cancel
+                      </button>
+                    ) : (
+                      <button className="text-button" type="button" onClick={() => setStep('profile')}>
+                        ← Back
+                      </button>
+                    )}
                     <button className="btn btn-primary primary-button" type="submit" disabled={isSavingHotel}>
                       {isSavingHotel ? 'Saving hotel…' : 'Save hotel'}
                       {!isSavingHotel && <span aria-hidden="true">✓</span>}
@@ -759,6 +941,8 @@ function App() {
         </div>
       </section>
       </div>
+      {legalKind && <LegalModal kind={legalKind} onClose={() => setLegalKind(null)} />}
+      {toastElement}
     </main>
   )
 }

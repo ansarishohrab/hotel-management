@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createBooking, getBookings, updateBookingStatus } from './api'
+import { useFocusTrap, useSlashSearch, useToast } from './ux'
 
 const bookingStatuses = ['All reservations', 'Booked', 'Checked-in', 'Checked-out', 'Cancelled']
 
@@ -77,6 +78,13 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
   const [formError, setFormError] = useState('')
   const [isSavingBooking, setIsSavingBooking] = useState(false)
   const [pendingBookingId, setPendingBookingId] = useState('')
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [todayValue] = useState(() => localDateValue(new Date()))
+  const searchInputRef = useRef(null)
+  const bookingDialogRef = useRef(null)
+  const { showToast, toastElement } = useToast()
+  useSlashSearch(searchInputRef)
+  useFocusTrap(bookingDialogRef, isBookingOpen)
 
   useEffect(() => {
     let active = true
@@ -136,13 +144,15 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
     : 0
 
   const refreshBookings = async () => {
-    setIsLoading(true)
-    setLoadError('')
+    // Keep existing rows visible while refreshing.
+    setIsRefreshing(true)
     try {
       setBookings(await getBookings(user))
+      setLoadError('')
     } catch (error) {
       setLoadError(getErrorMessage(error, 'Could not load reservations. Please try again.'))
     } finally {
+      setIsRefreshing(false)
       setIsLoading(false)
     }
   }
@@ -171,8 +181,36 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
     event.preventDefault()
     setFormError('')
 
+    const today = localDateValue(new Date())
+    if (bookingForm.checkInDate < today) {
+      setFormError('Arrival cannot be in the past.')
+      return
+    }
     if (bookingForm.checkOutDate <= bookingForm.checkInDate) {
       setFormError('Departure must be after arrival.')
+      return
+    }
+    const guestEmail = bookingForm.guestEmail.trim()
+    const guestPhone = bookingForm.guestPhone.trim()
+    if (!guestEmail && !guestPhone) {
+      setFormError('Add the guest’s email or phone number so you can reach them.')
+      return
+    }
+    if (guestEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail)) {
+      setFormError('Enter a valid guest email address.')
+      return
+    }
+    if (guestPhone && !/^[+()\-\s\d]{7,20}$/.test(guestPhone)) {
+      setFormError('Enter a valid guest phone number.')
+      return
+    }
+    const guestCount = Number(bookingForm.guestCount)
+    if (!Number.isInteger(guestCount) || guestCount < 1) {
+      setFormError('Guest count must be at least 1.')
+      return
+    }
+    if (selectedRoom && guestCount > selectedRoom.capacity) {
+      setFormError(`Room ${selectedRoom.roomNumber} sleeps up to ${selectedRoom.capacity} guests.`)
       return
     }
 
@@ -187,6 +225,7 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
       })
       setBookings((current) => [...current, booking])
       setIsBookingOpen(false)
+      showToast(`Booking created for ${booking.guestName}.`)
     } catch (error) {
       setFormError(getErrorMessage(error, 'Could not save this reservation. Please try again.'))
     } finally {
@@ -195,7 +234,12 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
   }
 
   const handleStatusChange = async (booking, status) => {
-    if (status === 'Cancelled' && !window.confirm(`Cancel the reservation for ${booking.guestName}?`)) return
+    const confirmations = {
+      Cancelled: `Cancel the reservation for ${booking.guestName}?`,
+      'Checked-in': `Check in ${booking.guestName} to room ${booking.roomNumber}?`,
+      'Checked-out': `Check out ${booking.guestName} from room ${booking.roomNumber}?`,
+    }
+    if (confirmations[status] && !window.confirm(confirmations[status])) return
 
     setPendingBookingId(booking.id)
     setActionError('')
@@ -203,6 +247,7 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
       const updatedBooking = await updateBookingStatus(user, booking.id, status)
       setBookings((current) => current.map((item) => item.id === booking.id ? updatedBooking : item))
       if (status === 'Checked-in' || status === 'Checked-out') await onRoomStatusChanged()
+      showToast(`${booking.guestName}: ${status.toLowerCase()}.`)
     } catch (error) {
       setActionError(getErrorMessage(error, 'Could not update this reservation. Please try again.'))
     } finally {
@@ -248,7 +293,7 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
             <h2 id="reservation-list-title">All reservations</h2>
             <p>Guest details, stay dates, and check-in status.</p>
           </div>
-          <button className="refresh-button" type="button" onClick={refreshBookings} disabled={isLoading} aria-label="Refresh reservations">
+          <button className="refresh-button" type="button" onClick={refreshBookings} disabled={isLoading || isRefreshing} aria-label="Refresh reservations">
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path d="M16.4 8A6.5 6.5 0 0 0 5 5.2L3.5 7M3.5 7V3.7M3.5 7h3.3M3.6 12a6.5 6.5 0 0 0 11.4 2.8l1.5-1.8m0 0v3.3m0-3.3h-3.3" />
             </svg>
@@ -274,6 +319,7 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3" /><path d="m16 16 4.2 4.2" /></svg>
             <span className="sr-only">Search reservations</span>
             <input
+              ref={searchInputRef}
               type="search"
               placeholder="Search guest or room"
               value={search}
@@ -283,6 +329,7 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
           </label>
         </div>
 
+        {isRefreshing && <p className="refreshing-note" role="status">Refreshing reservations…</p>}
         {actionError && <p className="reservation-action-error" role="alert">{actionError}</p>}
 
         {loadError ? (
@@ -375,7 +422,7 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
         <div className="room-modal-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget && !isSavingBooking) setIsBookingOpen(false)
         }}>
-          <section className="room-modal reservation-modal" role="dialog" aria-modal="true" aria-labelledby="new-booking-title">
+          <section ref={bookingDialogRef} className="room-modal reservation-modal" role="dialog" aria-modal="true" aria-labelledby="new-booking-title">
             <button className="modal-close" type="button" onClick={() => setIsBookingOpen(false)} disabled={isSavingBooking} aria-label="Close dialog">×</button>
             <p className="dashboard-eyebrow">GUEST STAY</p>
             <h2 id="new-booking-title">New booking</h2>
@@ -403,18 +450,18 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
               <input autoFocus id="booking-guest-name" maxLength="120" value={bookingForm.guestName} onChange={updateBookingForm('guestName')} required />
               <div className="room-form-row">
                 <div>
-                  <label htmlFor="booking-email">Email <span>(optional)</span></label>
+                  <label htmlFor="booking-email">Email <span>(email or phone required)</span></label>
                   <input id="booking-email" type="email" maxLength="254" value={bookingForm.guestEmail} onChange={updateBookingForm('guestEmail')} />
                 </div>
                 <div>
-                  <label htmlFor="booking-phone">Phone <span>(optional)</span></label>
-                  <input id="booking-phone" type="tel" maxLength="32" value={bookingForm.guestPhone} onChange={updateBookingForm('guestPhone')} />
+                  <label htmlFor="booking-phone">Phone <span>(email or phone required)</span></label>
+                  <input id="booking-phone" type="tel" autoComplete="tel" pattern="[+()\-\s0-9]{7,20}" maxLength="32" value={bookingForm.guestPhone} onChange={updateBookingForm('guestPhone')} />
                 </div>
               </div>
               <div className="room-form-row">
                 <div>
                   <label htmlFor="booking-check-in">Arrival</label>
-                  <input id="booking-check-in" type="date" value={bookingForm.checkInDate} onChange={updateBookingForm('checkInDate')} required />
+                  <input id="booking-check-in" type="date" min={todayValue} value={bookingForm.checkInDate} onChange={updateBookingForm('checkInDate')} required />
                 </div>
                 <div>
                   <label htmlFor="booking-check-out">Departure</label>
@@ -448,6 +495,7 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
           </section>
         </div>
       )}
+      {toastElement}
     </div>
   )
 }

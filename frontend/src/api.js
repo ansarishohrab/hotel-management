@@ -5,8 +5,11 @@ export class ApiError extends Error {
   }
 }
 
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL)
-  .replace(/\/+$/, '')
+// Fall back to the Vite dev proxy path instead of crashing at import time
+// when VITE_API_BASE_URL is not configured.
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
+
+const REQUEST_TIMEOUT_MS = 15000
 
 async function requestApi(user, path, options = {}) {
   if (!user) {
@@ -15,10 +18,13 @@ async function requestApi(user, path, options = {}) {
 
   const token = await user.getIdToken()
   let response
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
 
   try {
     response = await fetch(`${apiBaseUrl}${path}`, {
       ...options,
+      signal: options.signal || controller.signal,
       headers: {
         ...(options.body ? { 'Content-Type': 'application/json' } : {}),
         Authorization: `Bearer ${token}`,
@@ -26,10 +32,15 @@ async function requestApi(user, path, options = {}) {
       },
     })
   } catch (error) {
+    if (error?.name === 'AbortError') {
+      throw new ApiError('The API took too long to respond. Please try again.')
+    }
     if (error instanceof TypeError) {
       throw new ApiError('Cannot reach the API. Check the backend service and your network connection.')
     }
     throw error
+  } finally {
+    clearTimeout(timeout)
   }
 
   if (response.status === 502 || response.status === 504) {

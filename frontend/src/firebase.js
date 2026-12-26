@@ -10,14 +10,12 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 }
 
-const missingVariables = Object.entries(firebaseConfig)
+// Exported so the UI can show a friendly configuration screen instead of
+// crashing to a blank page when the deployment is missing env vars.
+export const missingFirebaseVariables = Object.entries(firebaseConfig)
   .filter(([, value]) => !value)
   .map(([key]) => `VITE_FIREBASE_${key.replace(/[A-Z]/g, (letter) => `_${letter}`).toUpperCase()}`)
 
-if (missingVariables.length > 0) {
-  throw new Error(`Missing Firebase configuration: ${missingVariables.join(', ')}`)
-}
-
-const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)
-
-export const auth = getAuth(firebaseApp)
+export const auth = missingFirebaseVariables.length > 0
+  ? null
+  : getAuth(getApps().length > 0 ? getApp() : initializeApp(firebaseConfig))
