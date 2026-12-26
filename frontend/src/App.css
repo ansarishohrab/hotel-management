@@ -707,12 +707,47 @@
     font-size: 13px;
   }
 
+  /* Keep the toggle phrase on one line with a comfortable tap target;
+     the sign-out button gets the same treatment. */
+  .form-top .login-link,
+  .form-top .header-signout {
+    min-height: 44px;
+    white-space: nowrap;
+  }
+
+  .form-top .login-link span {
+    white-space: nowrap;
+  }
+
   .form-content {
     padding: 36px 30px;
   }
 
   .step-indicator {
     margin-bottom: 29px;
+  }
+}
+
+/* On phones the logo and the auth toggle compete for one row and the
+   toggle text breaks mid-phrase ("New to / Roombook?", "Create /
+   account"). Give the toggle its own full-width line under the logo so
+   the whole phrase fits on one line down to 320px. The sign-out state
+   keeps logo + button on one row (it is short enough to fit). */
+@media (max-width: 560px) {
+  .form-top {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .form-top .login-link {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+  }
+
+  .form-top .header-signout {
+    margin-left: auto;
   }
 }
 
