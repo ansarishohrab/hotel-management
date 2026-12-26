@@ -574,7 +574,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #a1a198;
+  color: #5f6a61;
   font-size: 10px;
 }
 
@@ -651,13 +651,47 @@
     padding: 23px 25px 20px;
   }
 
+  /* Self-contained dark header bar: light text on an explicit solid
+     background, so contrast holds whatever renders behind the header. */
   .form-top {
     justify-content: space-between;
+    gap: 16px;
+    margin: -23px -25px 0;
+    padding: 14px 25px;
+    background: #153931;
+  }
+
+  .mobile-brand {
+    flex-shrink: 0;
   }
 
   .mobile-brand .brand {
-    color: #183e37;
+    color: #fbf8f1;
     font-size: 22px;
+  }
+
+  .form-top .login-link {
+    color: #e8e2d2;
+    text-align: right;
+  }
+
+  .form-top .login-link span {
+    color: #f0c987;
+  }
+
+  .form-top .mode-switch:hover span {
+    color: #ffffff;
+  }
+
+  .form-top .header-signout {
+    color: #fbf8f1;
+  }
+
+  .form-top .mode-switch:focus-visible,
+  .form-top .brand-button:focus-visible,
+  .form-top .header-signout:focus-visible {
+    outline: 3px solid #f0c987;
+    outline-offset: 3px;
   }
 
   .mobile-brand .brand-icon {
@@ -684,6 +718,13 @@
 
 @media (max-width: 380px) {
   .form-panel {
+    padding-right: 19px;
+    padding-left: 19px;
+  }
+
+  .form-top {
+    margin-right: -19px;
+    margin-left: -19px;
     padding-right: 19px;
     padding-left: 19px;
   }
