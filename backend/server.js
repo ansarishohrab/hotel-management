@@ -593,12 +593,15 @@ JOIN public.rooms AS room
   AND room.hotel_id = booking.hotel_id`
 
 app.get('/api/health', async (req, res) => {
+  const service = 'roomchart-backend'
+  const commit = process.env.RENDER_GIT_COMMIT || null
+  const uptimeSeconds = Math.floor(process.uptime())
   try {
     await pool.query('SELECT 1')
-    res.json({ status: 'ok', database: 'connected' })
+    res.json({ ok: true, status: 'ok', service, commit, uptimeSeconds, database: 'connected' })
   } catch (error) {
     console.error('PostgreSQL health check failed:', error)
-    res.status(503).json({ status: 'error', database: 'unavailable' })
+    res.status(503).json({ ok: false, status: 'error', service, commit, uptimeSeconds, database: 'unavailable' })
   }
 })
 
