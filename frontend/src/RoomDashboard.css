@@ -258,7 +258,7 @@
 
 .topbar-avatar {
   width: 30px;
-  height: 30px;
+  height: 38px;
   flex-basis: 30px;
   border-radius: 50%;
   background: #e6e9dc;
@@ -629,11 +629,11 @@
   background: transparent;
   color: #34483c;
   font: inherit;
-  font-size: 9px;
+  font-size: 16px;
 }
 
 .room-search input::placeholder {
-  color: #a0a198;
+  color: #5f6a61;
 }
 
 .room-search kbd {
@@ -1196,8 +1196,8 @@
 
 .modal-description {
   margin: 7px 0 22px;
-  color: #858981;
-  font-size: 10px;
+  color: #4c554e;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -1224,7 +1224,7 @@
   background-color: #fff;
   color: #36483d;
   font: inherit;
-  font-size: 10px;
+  font-size: 16px;
 }
 
 .room-form input:focus,
@@ -1234,7 +1234,7 @@
 }
 
 .room-form input::placeholder {
-  color: #b0b2aa;
+  color: #5f6a61;
 }
 
 .room-form-row {
@@ -1646,4 +1646,44 @@
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+.refreshing-note {
+  margin: 0;
+  padding: 8px 20px;
+  color: #3f5a4a;
+  font-size: 12px;
+}
+
+.haven-toast {
+  position: fixed;
+  z-index: 40;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  max-width: min(92vw, 420px);
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: 8px;
+  background: #153931;
+  color: #fbf8f1;
+  box-shadow: 0 16px 40px rgb(16 34 27 / 28%);
+  font-size: 14px;
+}
+
+.haven-toast button {
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  color: #dfb879;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.room-status-select,
+.booking-actions button,
+.booking-primary-action {
+  font-size: 13px;
 }

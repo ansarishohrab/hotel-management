@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoom, getRooms, updateRoomStatus } from './api'
 import ReservationManager from './ReservationManager'
+import { useFocusTrap, useSlashSearch, useToast } from './ux'
 import './RoomDashboard.css'
 
 const initialRoomForm = {
@@ -68,6 +69,13 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
   const [isSavingRoom, setIsSavingRoom] = useState(false)
   const [statusUpdateError, setStatusUpdateError] = useState('')
   const [updatingRoomId, setUpdatingRoomId] = useState('')
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [isSigningOut, setIsSigningOut] = useState(false)
+  const searchInputRef = useRef(null)
+  const addRoomDialogRef = useRef(null)
+  const { showToast, toastElement } = useToast()
+  useSlashSearch(searchInputRef)
+  useFocusTrap(addRoomDialogRef, isAddRoomOpen)
 
   const currency = hotel.country === 'United States' ? 'USD' : 'INR'
   const locale = currency === 'USD' ? 'en-US' : 'en-IN'
@@ -78,7 +86,8 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
   }).format(rate)
 
   const refreshRooms = async () => {
-    setIsLoading(true)
+    // Keep existing rows visible while refreshing instead of flashing a spinner.
+    setIsRefreshing(true)
 
     try {
       const data = await getRooms(user)
@@ -87,6 +96,7 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
     } catch (error) {
       setLoadError(getErrorMessage(error, 'Could not load rooms. Please try again.'))
     } finally {
+      setIsRefreshing(false)
       setIsLoading(false)
     }
   }
@@ -165,6 +175,7 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
       setRooms((current) => sortRooms([...current, room]))
       setRoomForm(initialRoomForm)
       setIsAddRoomOpen(false)
+      showToast(`Room ${room.roomNumber} added.`)
     } catch (error) {
       setFormError(getErrorMessage(error, 'Could not save this room. Please try again.'))
     } finally {
@@ -172,18 +183,35 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
     }
   }
 
-  const handleRoomStatusChange = async (roomId, event) => {
-    const status = event.target.value
+  const applyRoomStatus = async (room, status, { withUndo = true } = {}) => {
+    const previousStatus = room.status
     setStatusUpdateError('')
-    setUpdatingRoomId(roomId)
-
+    setUpdatingRoomId(room.id)
     try {
-      const updatedRoom = await updateRoomStatus(user, roomId, status)
-      setRooms((current) => current.map((room) => room.id === roomId ? updatedRoom : room))
+      const updatedRoom = await updateRoomStatus(user, room.id, status)
+      setRooms((current) => current.map((item) => item.id === room.id ? updatedRoom : item))
+      showToast(
+        `Room ${room.roomNumber} is now ${status}.`,
+        withUndo && previousStatus !== 'Occupied'
+          ? { label: 'Undo', onClick: () => applyRoomStatus(updatedRoom, previousStatus, { withUndo: false }) }
+          : null,
+      )
     } catch (error) {
       setStatusUpdateError(getErrorMessage(error, 'Could not update the room status. Please try again.'))
     } finally {
       setUpdatingRoomId('')
+    }
+  }
+
+  const handleRoomStatusChange = (room, event) => applyRoomStatus(room, event.target.value)
+
+  const handleSignOut = async () => {
+    if (!window.confirm('Sign out of Haven?')) return
+    setIsSigningOut(true)
+    try {
+      await onSignOut()
+    } finally {
+      setIsSigningOut(false)
     }
   }
 
@@ -235,9 +263,9 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
         </nav>
 
         <div className="sidebar-bottom">
-          <button className="sidebar-user" type="button" onClick={onSignOut}>
+          <button className="sidebar-user" type="button" onClick={handleSignOut} disabled={isSigningOut} aria-label="Sign out">
             <span className="user-avatar">{(user.email || 'H').charAt(0).toUpperCase()}</span>
-            <span><strong>{user.email}</strong><small>Sign out</small></span>
+            <span><strong>{user.email}</strong><small>{isSigningOut ? 'Signing out…' : 'Sign out'}</small></span>
             <span className="user-menu" aria-hidden="true">···</span>
           </button>
         </div>
@@ -301,7 +329,7 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
                 <h2 id="room-list-title">All rooms</h2>
                 <p>Manage your room inventory and availability.</p>
               </div>
-              <button className="refresh-button" type="button" onClick={refreshRooms} disabled={isLoading} aria-label="Refresh rooms">
+              <button className="refresh-button" type="button" onClick={refreshRooms} disabled={isLoading || isRefreshing} aria-label="Refresh rooms">
                 <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
                   <path d="M16.4 8A6.5 6.5 0 0 0 5 5.2L3.5 7M3.5 7V3.7M3.5 7h3.3M3.6 12a6.5 6.5 0 0 0 11.4 2.8l1.5-1.8m0 0v3.3m0-3.3h-3.3" />
                 </svg>
@@ -329,6 +357,7 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
                 <RoomIcon name="search" />
                 <span className="sr-only">Search rooms</span>
                 <input
+                  ref={searchInputRef}
                   type="search"
                   placeholder="Search rooms"
                   value={search}
@@ -338,6 +367,7 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
               </label>
             </div>
 
+            {isRefreshing && <p className="refreshing-note" role="status">Refreshing rooms…</p>}
             {statusUpdateError && <p className="room-message room-error room-status-error" role="alert">{statusUpdateError}</p>}
 
             {loadError ? (
@@ -391,8 +421,8 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
                             id={`room-status-${room.id}`}
                             className="room-status-select"
                             value={room.status}
-                            onChange={(event) => handleRoomStatusChange(room.id, event)}
-                            disabled={room.status === 'Occupied' || updatingRoomId !== ''}
+                            onChange={(event) => handleRoomStatusChange(room, event)}
+                            disabled={room.status === 'Occupied' || updatingRoomId === room.id}
                           >
                             {room.status === 'Occupied' && <option value="Occupied">Occupied</option>}
                             <option value="Available">Available</option>
@@ -409,6 +439,9 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
                               setActiveView('reservations')
                             }}
                             disabled={['Cleaning', 'Maintenance'].includes(room.status)}
+                            title={room.status === 'Occupied'
+                              ? 'Occupied now — you can still book this room for future dates'
+                              : undefined}
                           >
                             Book
                           </button>
@@ -440,7 +473,7 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
         <div className="room-modal-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget && !isSavingRoom) setIsAddRoomOpen(false)
         }}>
-          <section className="room-modal" role="dialog" aria-modal="true" aria-labelledby="add-room-title">
+          <section ref={addRoomDialogRef} className="room-modal" role="dialog" aria-modal="true" aria-labelledby="add-room-title">
             <button className="modal-close" type="button" onClick={() => setIsAddRoomOpen(false)} disabled={isSavingRoom} aria-label="Close dialog">×</button>
             <p className="dashboard-eyebrow">ROOM INVENTORY</p>
             <h2 id="add-room-title">Add a room</h2>
@@ -503,6 +536,7 @@ function RoomDashboard({ user, hotel, onSignOut, onEditHotel }) {
           </section>
         </div>
       )}
+      {toastElement}
     </main>
   )
 }

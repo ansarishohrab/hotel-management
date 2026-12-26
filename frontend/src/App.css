@@ -103,7 +103,7 @@
   background: #d7a968;
 }
 
-.story-content h1 {
+.story-content .story-headline {
   margin: 23px 0 14px;
   color: #fbf8f1;
   font-family: var(--serif);
@@ -113,7 +113,7 @@
   line-height: 0.99;
 }
 
-.story-content h1 em {
+.story-content .story-headline em {
   color: #dfb879;
   font-weight: 400;
 }
@@ -235,8 +235,8 @@
 
 .login-link {
   gap: 4px;
-  color: #85867e;
-  font-size: 11px;
+  color: #3f4a42;
+  font-size: 13px;
   text-decoration: none;
 }
 
@@ -249,13 +249,19 @@
 }
 
 .mode-switch:hover span {
-  color: #204e42;
+  color: #0f3d31;
 }
 
-.login-link span,
+.login-link span {
+  color: #14532d;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .signup-form a,
 .text-button {
-  color: #285d4f;
+  color: #1d4f40;
   font-weight: 600;
   text-decoration: none;
 }
@@ -328,8 +334,8 @@
   font-size: 9px;
 }
 
-.form-heading h2,
-.completion h2 {
+.form-heading .form-title,
+.completion .form-title {
   margin: 12px 0 10px;
   color: #203d34;
   font-family: var(--serif);
@@ -341,7 +347,7 @@
 
 .form-description {
   margin: 0;
-  color: #777a72;
+  color: #4c554e;
   font-size: 13px;
   line-height: 1.75;
 }
@@ -380,11 +386,11 @@
   border-radius: 5px;
   background-color: #fff;
   color: #303e36;
-  font-size: 12px;
+  font-size: 16px;
 }
 
 .onboarding-control::placeholder {
-  color: #b8b8b0;
+  color: #5f6a61;
 }
 
 .onboarding-control:focus {
@@ -507,16 +513,23 @@
 
 .terms {
   margin: 14px 0 0;
-  color: #909188;
-  font-size: 10px;
+  color: #4c554e;
+  font-size: 12px;
   line-height: 1.7;
   text-align: center;
 }
 
-.terms a {
-  color: #606f62;
+.terms a,
+.terms-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #14532d;
+  font: inherit;
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .text-button {
@@ -657,7 +670,7 @@
   }
 
   .login-link {
-    font-size: 10px;
+    font-size: 13px;
   }
 
   .form-content {
@@ -680,11 +693,11 @@
   }
 
   .login-link {
-    font-size: 9px;
+    font-size: 12px;
   }
 
-  .form-heading h2,
-  .completion h2 {
+  .form-heading .form-title,
+  .completion .form-title {
     font-size: 32px;
   }
 
@@ -705,4 +718,145 @@
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+.brand-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+
+.password-field {
+  position: relative;
+}
+
+.password-field .onboarding-control {
+  width: 100%;
+  padding-right: 64px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #14532d;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.password-toggle:hover {
+  background: #eef3ec;
+}
+
+.password-hint {
+  margin: 8px 0 0;
+  color: #4c554e;
+  font-size: 12px;
+}
+
+.field-error-text {
+  margin: 6px 0 0;
+  color: #a02c22;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.config-screen {
+  max-width: 560px;
+  margin: 12vh auto;
+  padding: 32px;
+  border: 1px solid #e4e3dc;
+  border-radius: 12px;
+  background: #fffefa;
+  color: #273a31;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.config-screen h1 {
+  font-family: var(--serif);
+  font-weight: 400;
+}
+
+.legal-backdrop {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(21 42 34 / 48%);
+}
+
+.legal-modal {
+  position: relative;
+  width: min(100%, 520px);
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 30px;
+  border-radius: 8px;
+  background: #fffefa;
+  color: #273a31;
+  box-shadow: 0 24px 70px rgb(16 34 27 / 22%);
+}
+
+.legal-modal h2 {
+  margin: 0 0 14px;
+  font-family: var(--serif);
+  font-weight: 400;
+}
+
+.legal-modal p {
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.legal-close {
+  position: absolute;
+  top: 13px;
+  right: 15px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #3f4a42;
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.haven-toast {
+  position: fixed;
+  z-index: 40;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  max-width: min(92vw, 420px);
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: 8px;
+  background: #153931;
+  color: #fbf8f1;
+  box-shadow: 0 16px 40px rgb(16 34 27 / 28%);
+  font-size: 14px;
+}
+
+.haven-toast button {
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  color: #dfb879;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
