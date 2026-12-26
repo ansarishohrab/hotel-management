@@ -712,6 +712,35 @@
   opacity: 0.45;
 }
 
+.room-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.room-mark-available {
+  border-color: #285d4f;
+  background: #285d4f;
+  color: #fbf8f1;
+}
+
+.room-mark-available:hover:not(:disabled) {
+  border-color: #1e4a3f;
+  background: #1e4a3f;
+}
+
+.room-delete-action {
+  border-color: #ecd9d2;
+  background: #fdf6f3;
+  color: #9c4a3c;
+}
+
+.room-delete-action:hover:not(:disabled) {
+  border-color: #d9a08f;
+  background: #faece7;
+}
+
 .room-number {
   color: #31473a;
   font-size: 10px;
@@ -773,9 +802,10 @@
 
 .room-status-select {
   display: block;
-  max-width: 116px;
+  max-width: 140px;
+  min-height: 34px;
   margin-top: 5px;
-  padding: 3px 20px 3px 5px;
+  padding: 3px 20px 3px 8px;
   border: 1px solid #e8e9e2;
   border-radius: 3px;
   background: #fffefa;
@@ -1216,6 +1246,8 @@
 .room-form input,
 .room-form select {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   height: 41px;
   padding: 0 11px;
   border: 1px solid #e2e4dc;
@@ -1239,13 +1271,25 @@
 
 .room-form-row {
   display: grid;
-  grid-template-columns: 0.8fr 1.2fr;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
   gap: 12px;
 }
 
 .room-form-row > div {
   display: grid;
+  min-width: 0;
   gap: 8px;
+}
+
+.room-form input[type='date'] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.form-hint {
+  margin: 0;
+  color: #747a71;
+  font-size: 12px;
 }
 
 .room-form .form-error {
@@ -1526,6 +1570,17 @@
     padding-left: 92px;
   }
 
+  .room-actions {
+    justify-content: flex-end;
+  }
+
+  .room-actions .room-book-action {
+    min-height: 40px;
+    padding-right: 12px;
+    padding-left: 12px;
+    font-size: 11px;
+  }
+
   .room-table tbody td:last-child:empty {
     display: none;
   }
@@ -1686,4 +1741,47 @@
 .booking-actions button,
 .booking-primary-action {
   font-size: 13px;
+}
+
+/* Styled confirmation dialog (replaces window.confirm) */
+.confirm-backdrop {
+  z-index: 30;
+}
+
+.confirm-modal {
+  width: min(100%, 400px);
+}
+
+.confirm-message {
+  margin-bottom: 6px;
+}
+
+.confirm-error {
+  margin-top: 10px;
+}
+
+.confirm-actions {
+  margin-top: 20px;
+}
+
+.confirm-danger-button {
+  min-height: 39px;
+  padding: 0 16px;
+  border: 1px solid #9c4a3c;
+  border-radius: 4px;
+  background: #9c4a3c;
+  color: #fff7f2;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.confirm-danger-button:hover:not(:disabled) {
+  background: #863d30;
+}
+
+.confirm-danger-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }

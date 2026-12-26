@@ -95,6 +95,19 @@ export function createRoom(user, room) {
   }).then((data) => data.room)
 }
 
+export function updateRoom(user, roomId, room) {
+  return requestApi(user, `/rooms/${roomId}`, {
+    method: 'PUT',
+    body: JSON.stringify(room),
+  }).then((data) => data.room)
+}
+
+export function deleteRoom(user, roomId) {
+  return requestApi(user, `/rooms/${roomId}`, {
+    method: 'DELETE',
+  })
+}
+
 export function updateRoomStatus(user, roomId, status) {
   return requestApi(user, `/rooms/${roomId}/status`, {
     method: 'PATCH',
