@@ -94,14 +94,356 @@ async function requireFirebaseUser(req, res, next) {
   }
 }
 
+// Activity logging must never break the action it describes. Inside a
+// transaction a failed INSERT would abort the whole transaction, so the
+// insert runs under a savepoint that can be rolled back on its own.
 async function insertActivityLog(queryable, actorUid, action, entityType, entityId = null, details = {}) {
-  await queryable.query(
-    `INSERT INTO public.activity_logs (
-      actor_uid, action, entity_type, entity_id, details
-    ) VALUES ($1, $2, $3, $4, $5::jsonb)`,
-    [actorUid, action, entityType, entityId, JSON.stringify(details)],
+  try {
+    await queryable.query('SAVEPOINT activity_log')
+    await queryable.query(
+      `INSERT INTO public.activity_logs (
+        actor_uid, action, entity_type, entity_id, details
+      ) VALUES ($1, $2, $3, $4, $5::jsonb)`,
+      [actorUid, action, entityType, entityId, JSON.stringify(details)],
+    )
+    await queryable.query('RELEASE SAVEPOINT activity_log')
+  } catch (error) {
+    try {
+      await queryable.query('ROLLBACK TO SAVEPOINT activity_log')
+      await queryable.query('RELEASE SAVEPOINT activity_log')
+    } catch {
+      // Outside a transaction there is no savepoint to roll back to.
+    }
+    console.error(`Could not write activity log (${action}):`, error.message)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Admin analytics (owner-only, across all users and hotels)
+//
+// Access is controlled server-side by the ADMIN_EMAILS environment variable:
+// a comma-separated list of email addresses allowed to view analytics. The
+// check runs against the email on the verified Firebase ID token. When
+// ADMIN_EMAILS is unset or empty, every request is denied (default deny), so
+// all-user data can never leak to a normal signed-in user.
+// ---------------------------------------------------------------------------
+
+function getAdminEmails() {
+  return new Set(
+    (process.env.ADMIN_EMAILS || '')
+      .split(',')
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
   )
 }
+
+function requireAdmin(req, res, next) {
+  const adminEmails = getAdminEmails()
+  if (adminEmails.size === 0) {
+    res.status(403).json({
+      error: 'Admin analytics is not configured yet. Set ADMIN_EMAILS on the backend service to enable it.',
+      code: 'admin_not_configured',
+    })
+    return
+  }
+
+  const email = (req.firebaseUser?.email || '').trim().toLowerCase()
+  if (!adminEmails.has(email)) {
+    res.status(403).json({
+      error: 'Admin access only. This page is restricted to the Roomchart owner.',
+      code: 'admin_only',
+    })
+    return
+  }
+
+  next()
+}
+
+app.get('/api/admin/me', requireFirebaseUser, requireAdmin, (req, res) => {
+  res.json({ admin: true, email: req.firebaseUser.email })
+})
+
+// Revenue counts every non-cancelled booking at its booked nightly rate
+// multiplied by the number of nights. Cancelled bookings earn nothing.
+const bookingRevenueSql = `CASE
+  WHEN booking.status = 'Cancelled' THEN 0
+  ELSE booking.nightly_rate * EXTRACT(DAY FROM (booking.check_out_date::timestamp - booking.check_in_date::timestamp))
+END`
+
+// Day boundaries follow India time, where Roomchart's hotels operate.
+const istDateSql = (column) => `(${column} AT TIME ZONE 'Asia/Kolkata')::date`
+const istTodaySql = `(NOW() AT TIME ZONE 'Asia/Kolkata')::date`
+
+function describeActivity(row) {
+  const actor = row.actor_name || row.actor_email || 'A user'
+  const hotel = row.hotel_name ? ` at ${row.hotel_name}` : ''
+  const details = row.details || {}
+  switch (row.action) {
+    case 'auth.sign_up': return `${actor} created an account`
+    case 'auth.sign_in': return `${actor} signed in`
+    case 'auth.sign_out': return `${actor} signed out`
+    case 'profile.created': return `${actor} set up their profile`
+    case 'profile.updated': return `${actor} updated their profile`
+    case 'profile.saved': return `${actor} saved their profile`
+    case 'hotel.created': return `${actor} added ${row.entity_hotel_name || 'a hotel'}${row.hotel_city ? ` (${row.hotel_city})` : ''}`
+    case 'hotel.updated': return `${actor} updated ${row.entity_hotel_name || 'hotel'} details`
+    case 'room.created': return `${actor} added room ${details.roomNumber || row.room_number || ''}${hotel}`.trim()
+    case 'room.updated': return `${actor} edited room ${details.roomNumber || row.room_number || ''}${hotel}`.trim()
+    case 'room.deleted': return `${actor} deleted room ${details.roomNumber || ''}${hotel}`.trim()
+    case 'room.status_changed': return `Room ${details.roomNumber || row.room_number || ''}${hotel} marked ${details.to || 'updated'}`.trim()
+    case 'booking.created': return `New booking${row.guest_name || details.guestName ? ` for ${row.guest_name || details.guestName}` : ''}${row.room_number || details.roomNumber ? ` in room ${row.room_number || details.roomNumber}` : ''}${hotel}`
+    case 'booking.status_changed': {
+      const verb = details.to === 'Checked-in' ? 'checked in'
+        : details.to === 'Checked-out' ? 'checked out'
+          : details.to === 'Cancelled' ? 'cancelled' : 'updated'
+      return `Booking${row.guest_name || details.guestName ? ` for ${row.guest_name || details.guestName}` : ''}${row.room_number || details.roomNumber ? ` (room ${row.room_number || details.roomNumber})` : ''}${hotel} ${verb}`
+    }
+    default: return `${actor} — ${row.action.replace(/[._]/g, ' ')}`
+  }
+}
+
+app.get('/api/admin/analytics', requireFirebaseUser, requireAdmin, async (req, res) => {
+  const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50))
+
+  try {
+    const [
+      totalsResult,
+      growthResult,
+      seriesResult,
+      roomStatusResult,
+      bookingStatusResult,
+      topHotelsResult,
+      recentUsersResult,
+      activityResult,
+    ] = await Promise.all([
+      pool.query(
+        `SELECT
+           (SELECT COUNT(*)::int FROM public.admin_users) AS users,
+           (SELECT COUNT(*)::int FROM public.hotels) AS hotels,
+           (SELECT COUNT(*)::int FROM public.rooms) AS rooms,
+           (SELECT COUNT(*)::int FROM public.bookings) AS bookings,
+           (SELECT COUNT(*)::int FROM public.bookings WHERE status = 'Cancelled') AS cancellations,
+           (SELECT COUNT(*)::int FROM public.bookings WHERE status = 'Checked-in') AS in_house,
+           (SELECT COALESCE(SUM(${bookingRevenueSql}), 0) FROM public.bookings AS booking) AS revenue`,
+      ),
+      pool.query(
+        `SELECT
+           COUNT(*) FILTER (WHERE ${istDateSql('created_at')} = ${istTodaySql})::int AS users_today,
+           COUNT(*) FILTER (WHERE ${istDateSql('created_at')} > ${istTodaySql} - 7)::int AS users_7d,
+           COUNT(*) FILTER (WHERE ${istDateSql('created_at')} > ${istTodaySql} - 30)::int AS users_30d
+         FROM public.admin_users`,
+      ),
+      pool.query(
+        `SELECT
+           day::date::text AS date,
+           (SELECT COUNT(*)::int FROM public.admin_users
+             WHERE ${istDateSql('created_at')} = day::date) AS signups,
+           (SELECT COUNT(*)::int FROM public.hotels
+             WHERE ${istDateSql('created_at')} = day::date) AS hotels,
+           (SELECT COUNT(*)::int FROM public.bookings AS booking
+             WHERE ${istDateSql('booking.created_at')} = day::date) AS bookings,
+           (SELECT COALESCE(SUM(${bookingRevenueSql}), 0) FROM public.bookings AS booking
+             WHERE ${istDateSql('booking.created_at')} = day::date) AS revenue
+         FROM generate_series(
+           ${istTodaySql} - ($1::int - 1),
+           ${istTodaySql},
+           INTERVAL '1 day'
+         ) AS day
+         ORDER BY day`,
+        [days],
+      ),
+      pool.query(
+        `SELECT status, COUNT(*)::int AS count
+         FROM public.rooms GROUP BY status ORDER BY count DESC`,
+      ),
+      pool.query(
+        `SELECT status, COUNT(*)::int AS count
+         FROM public.bookings GROUP BY status ORDER BY count DESC`,
+      ),
+      pool.query(
+        `SELECT
+           hotel.id::text AS id,
+           hotel.name,
+           hotel.city,
+           owner.full_name AS owner_name,
+           owner.email AS owner_email,
+           (SELECT COUNT(*)::int FROM public.rooms WHERE hotel_id = hotel.id) AS rooms,
+           COUNT(booking.id)::int AS bookings,
+           COALESCE(SUM(${bookingRevenueSql}), 0) AS revenue
+         FROM public.hotels AS hotel
+         JOIN public.admin_users AS owner ON owner.firebase_uid = hotel.owner_uid
+         LEFT JOIN public.bookings AS booking ON booking.hotel_id = hotel.id
+         GROUP BY hotel.id, hotel.name, hotel.city, owner.full_name, owner.email
+         ORDER BY bookings DESC, revenue DESC
+         LIMIT 10`,
+      ),
+      pool.query(
+        `SELECT
+           admin.full_name,
+           admin.email,
+           admin.role,
+           admin.created_at AS joined_at,
+           hotel.name AS hotel_name,
+           hotel.city AS hotel_city,
+           (SELECT COUNT(*)::int FROM public.rooms WHERE hotel_id = hotel.id) AS rooms,
+           (SELECT COUNT(*)::int FROM public.bookings WHERE hotel_id = hotel.id) AS bookings
+         FROM public.admin_users AS admin
+         LEFT JOIN public.hotels AS hotel ON hotel.id = admin.primary_hotel_id
+         ORDER BY admin.created_at DESC
+         LIMIT 50`,
+      ),
+      pool.query(
+        `SELECT
+           log.id::text,
+           log.action,
+           log.entity_type,
+           log.details,
+           log.created_at,
+           actor.full_name AS actor_name,
+           actor.email AS actor_email,
+           primary_hotel.name AS hotel_name,
+           entity_hotel.name AS entity_hotel_name,
+           entity_hotel.city AS hotel_city,
+           room.room_number,
+           booking.guest_name
+         FROM public.activity_logs AS log
+         LEFT JOIN public.admin_users AS actor ON actor.firebase_uid = log.actor_uid
+         LEFT JOIN public.hotels AS primary_hotel ON primary_hotel.id = actor.primary_hotel_id
+         LEFT JOIN public.hotels AS entity_hotel
+           ON log.entity_type = 'hotel' AND entity_hotel.id::text = log.entity_id
+         LEFT JOIN public.rooms AS room
+           ON log.entity_type = 'room' AND room.id::text = log.entity_id
+         LEFT JOIN public.bookings AS booking
+           ON log.entity_type = 'booking' AND booking.id::text = log.entity_id
+         ORDER BY log.created_at DESC
+         LIMIT $1`,
+        [limit],
+      ),
+    ])
+
+    const [hotelGrowth, bookingGrowth] = await Promise.all([
+      pool.query(
+        `SELECT
+           COUNT(*) FILTER (WHERE ${istDateSql('created_at')} = ${istTodaySql})::int AS today,
+           COUNT(*) FILTER (WHERE ${istDateSql('created_at')} > ${istTodaySql} - 7)::int AS last7,
+           COUNT(*) FILTER (WHERE ${istDateSql('created_at')} > ${istTodaySql} - 30)::int AS last30
+         FROM public.hotels`,
+      ),
+      pool.query(
+        `SELECT
+           COUNT(*) FILTER (WHERE ${istDateSql('created_at')} = ${istTodaySql})::int AS today,
+           COUNT(*) FILTER (WHERE ${istDateSql('created_at')} > ${istTodaySql} - 7)::int AS last7,
+           COUNT(*) FILTER (WHERE ${istDateSql('created_at')} > ${istTodaySql} - 30)::int AS last30
+         FROM public.bookings`,
+      ),
+    ])
+
+    const totals = totalsResult.rows[0]
+    const userGrowth = growthResult.rows[0]
+
+    let activity = activityResult.rows.map((row) => ({
+      id: row.id,
+      action: row.action,
+      summary: describeActivity(row),
+      actorName: row.actor_name || null,
+      actorEmail: row.actor_email || null,
+      hotelName: row.hotel_name || row.entity_hotel_name || null,
+      createdAt: row.created_at,
+    }))
+
+    // Before activity logging existed (or on a fresh install) the feed would
+    // be blank, so derive it from the newest bookings, hotels and users.
+    if (activity.length === 0) {
+      const derived = await pool.query(
+        `(SELECT booking.id::text, 'booking.created' AS action,
+            'New booking for ' || booking.guest_name || ' in room ' || room.room_number
+              || ' at ' || hotel.name AS summary,
+            owner.full_name AS actor_name, owner.email AS actor_email,
+            hotel.name AS hotel_name, booking.created_at
+          FROM public.bookings AS booking
+          JOIN public.rooms AS room ON room.id = booking.room_id
+          JOIN public.hotels AS hotel ON hotel.id = booking.hotel_id
+          JOIN public.admin_users AS owner ON owner.firebase_uid = hotel.owner_uid)
+         UNION ALL
+         (SELECT hotel.id::text, 'hotel.created',
+            owner.full_name || ' added ' || hotel.name || ' (' || hotel.city || ')',
+            owner.full_name, owner.email, hotel.name, hotel.created_at
+          FROM public.hotels AS hotel
+          JOIN public.admin_users AS owner ON owner.firebase_uid = hotel.owner_uid)
+         UNION ALL
+         (SELECT admin.firebase_uid, 'profile.created',
+            admin.full_name || ' joined Roomchart',
+            admin.full_name, admin.email, NULL, admin.created_at
+          FROM public.admin_users AS admin)
+         ORDER BY created_at DESC
+         LIMIT $1`,
+        [limit],
+      )
+      activity = derived.rows.map((row) => ({
+        id: row.id,
+        action: row.action,
+        summary: row.summary,
+        actorName: row.actor_name || null,
+        actorEmail: row.actor_email || null,
+        hotelName: row.hotel_name || null,
+        createdAt: row.created_at,
+      }))
+    }
+
+    res.json({
+      generatedAt: new Date().toISOString(),
+      days,
+      totals: {
+        users: totals.users,
+        hotels: totals.hotels,
+        rooms: totals.rooms,
+        bookings: totals.bookings,
+        cancellations: totals.cancellations,
+        inHouse: totals.in_house,
+        revenue: Number(totals.revenue),
+      },
+      growth: {
+        users: { today: userGrowth.users_today, last7: userGrowth.users_7d, last30: userGrowth.users_30d },
+        hotels: hotelGrowth.rows[0],
+        bookings: bookingGrowth.rows[0],
+      },
+      series: seriesResult.rows.map((row) => ({
+        date: row.date,
+        signups: row.signups,
+        hotels: row.hotels,
+        bookings: row.bookings,
+        revenue: Number(row.revenue),
+      })),
+      roomStatus: roomStatusResult.rows,
+      bookingStatus: bookingStatusResult.rows,
+      topHotels: topHotelsResult.rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        city: row.city,
+        ownerName: row.owner_name,
+        ownerEmail: row.owner_email,
+        rooms: row.rooms,
+        bookings: row.bookings,
+        revenue: Number(row.revenue),
+      })),
+      recentUsers: recentUsersResult.rows.map((row) => ({
+        fullName: row.full_name,
+        email: row.email,
+        role: row.role,
+        joinedAt: row.joined_at,
+        hotelName: row.hotel_name,
+        hotelCity: row.hotel_city,
+        rooms: row.rooms,
+        bookings: row.bookings,
+      })),
+      activity,
+    })
+  } catch (error) {
+    console.error('Could not load admin analytics:', error)
+    res.status(500).json({ error: 'Could not load analytics. Please try again.' })
+  }
+})
 
 app.post('/api/activity', requireFirebaseUser, async (req, res) => {
   const allowedAuthActions = ['auth.sign_in', 'auth.sign_up', 'auth.sign_out']
@@ -307,7 +649,7 @@ app.post('/api/rooms', requireFirebaseUser, async (req, res) => {
       [hotel.hotel_id, roomNumber, roomType, capacity, nightlyRate],
     )
 
-    await insertActivityLog(client, req.firebaseUser.uid, 'room.created', 'room', roomResult.rows[0].id)
+    await insertActivityLog(client, req.firebaseUser.uid, 'room.created', 'room', roomResult.rows[0].id, { roomNumber })
     await client.query('COMMIT')
     res.status(201).json({ room: mapRoom(roomResult.rows[0]) })
   } catch (error) {
@@ -352,7 +694,7 @@ app.patch('/api/rooms/:roomId/status', requireFirebaseUser, async (req, res) => 
   try {
     await client.query('BEGIN')
     const roomResult = await client.query(
-      `SELECT room.id::text, room.status
+      `SELECT room.id::text, room.room_number, room.status
        FROM public.rooms AS room
        JOIN public.hotels AS hotel
          ON hotel.id = room.hotel_id
@@ -398,7 +740,7 @@ app.patch('/api/rooms/:roomId/status', requireFirebaseUser, async (req, res) => 
       'room.status_changed',
       'room',
       roomId,
-      { from: room.status, to: status },
+      { roomNumber: room.room_number, from: room.status, to: status },
     )
     await client.query('COMMIT')
     res.json({ room: mapRoom(updatedRoomResult.rows[0]) })
@@ -710,7 +1052,7 @@ app.post('/api/bookings', requireFirebaseUser, async (req, res) => {
     }
 
     const roomResult = await client.query(
-      `SELECT id::text, capacity, nightly_rate, status
+      `SELECT id::text, room_number, capacity, nightly_rate, status
        FROM public.rooms
        WHERE id = $1 AND hotel_id = $2
        FOR UPDATE`,
@@ -777,7 +1119,7 @@ app.post('/api/bookings', requireFirebaseUser, async (req, res) => {
       'booking.created',
       'booking',
       insertResult.rows[0].id,
-      { roomId, checkInDate, checkOutDate },
+      { roomId, roomNumber: room.room_number, guestName, checkInDate, checkOutDate },
     )
     await client.query('COMMIT')
 
@@ -888,7 +1230,7 @@ app.patch('/api/bookings/:bookingId/status', requireFirebaseUser, async (req, re
         'room.status_changed',
         'room',
         booking.room_id,
-        { from: booking.room_status, to: 'Occupied' },
+        { roomNumber: booking.room_number, from: booking.room_status, to: 'Occupied' },
       )
     } else if (nextStatus === 'Checked-out') {
       if (booking.status !== 'Checked-in') {
@@ -912,7 +1254,7 @@ app.patch('/api/bookings/:bookingId/status', requireFirebaseUser, async (req, re
         'room.status_changed',
         'room',
         booking.room_id,
-        { from: booking.room_status, to: 'Cleaning' },
+        { roomNumber: booking.room_number, from: booking.room_status, to: 'Cleaning' },
       )
     } else {
       if (booking.status !== 'Booked') {
@@ -1052,6 +1394,10 @@ app.put('/api/onboarding/profile', requireFirebaseUser, async (req, res) => {
 
   try {
     await client.query('BEGIN')
+    const existingProfile = await client.query(
+      'SELECT 1 FROM public.admin_users WHERE firebase_uid = $1',
+      [req.firebaseUser.uid],
+    )
     await client.query(
       `INSERT INTO public.admin_users (firebase_uid, full_name, email, role)
        VALUES ($1, $2, $3, $4)
@@ -1068,7 +1414,7 @@ app.put('/api/onboarding/profile', requireFirebaseUser, async (req, res) => {
       ],
     )
 
-    await insertActivityLog(client, req.firebaseUser.uid, 'profile.saved', 'profile')
+    await insertActivityLog(client, req.firebaseUser.uid, existingProfile.rowCount > 0 ? 'profile.updated' : 'profile.created', 'profile')
     await client.query('COMMIT')
     res.json({
       profile: {

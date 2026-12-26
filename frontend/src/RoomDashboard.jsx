@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createRoom, deleteRoom, getRooms, updateRoom, updateRoomStatus } from './api'
+import { createRoom, deleteRoom, getAdminMe, getRooms, updateRoom, updateRoomStatus } from './api'
 import ReservationManager from './ReservationManager'
 import ProfileScreen from './ProfileScreen'
 import { getInitials } from './profileUtils'
@@ -81,10 +81,22 @@ function RoomDashboard({ user, profile, hotel, onSignOut, onEditHotel, onProfile
   const [updatingRoomId, setUpdatingRoomId] = useState('')
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
+  const [isAdmin, setIsAdmin] = useState(false)
   const searchInputRef = useRef(null)
   const roomFormDialogRef = useRef(null)
   const { showToast, toastElement } = useToast()
   useSlashSearch(searchInputRef)
+
+  // The Analytics nav item only exists for owner accounts. The backend
+  // decides (ADMIN_EMAILS); a 403 simply means "not an admin", so normal
+  // users never see the item and no all-user data is exposed.
+  useEffect(() => {
+    let active = true
+    getAdminMe(user)
+      .then(() => { if (active) setIsAdmin(true) })
+      .catch(() => { if (active) setIsAdmin(false) })
+    return () => { active = false }
+  }, [user])
   useFocusTrap(roomFormDialogRef, isRoomFormOpen)
 
   const currency = hotel.country === 'United States' ? 'USD' : 'INR'
@@ -327,6 +339,18 @@ function RoomDashboard({ user, profile, hotel, onSignOut, onEditHotel, onProfile
             <RoomIcon name="person" />
             Profile
           </button>
+          {isAdmin && (
+            <button
+              className="dashboard-nav-link"
+              type="button"
+              onClick={() => { window.location.hash = '#/admin/analytics' }}
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 20V10m6 10V4m6 16v-7m4 7H2" />
+              </svg>
+              Analytics
+            </button>
+          )}
         </nav>
 
         <div className="sidebar-bottom">

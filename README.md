@@ -77,6 +77,21 @@ ORDER BY created_at DESC
 LIMIT 100;
 ```
 
+## Owner analytics
+
+Roomchart has an owner-only analytics page at `#/admin/analytics` (for
+example `https://hotel-management-frontend-x1mk.onrender.com/#/admin/analytics`)
+showing totals, growth, daily signups/bookings/revenue, status breakdowns,
+top hotels, recent users and a live activity feed across **all** users and
+hotels.
+
+Access is controlled on the backend: set `ADMIN_EMAILS` in the backend
+service environment (Render → backend service → Environment) to a
+comma-separated list of email addresses allowed to view it, then redeploy.
+The check runs against the verified Firebase sign-in email. If `ADMIN_EMAILS`
+is unset, analytics is disabled for everyone; normal users never see the
+Analytics nav item and get an "admin access only" message on the route.
+
 ## Production PostgreSQL with Neon
 
 1. Create a Neon project and database, then copy its PostgreSQL connection
