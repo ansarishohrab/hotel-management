@@ -7,10 +7,10 @@ const { getAuth } = require('firebase-admin/auth')
 const { getApp, getApps, initializeApp } = require('firebase-admin/app')
 const { Pool } = require('pg')
 
-const port = Number(process.env.PORT)
+const port = Number(process.env.PORT) || 3000
 const projectId = process.env.FIREBASE_PROJECT_ID
 const allowedFrontendOrigins = new Set(
-  (process.env.FRONTEND_ORIGINS)
+  (process.env.FRONTEND_ORIGINS || 'http://localhost:5173')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean),
