@@ -274,7 +274,7 @@ export default function AdminAnalytics({ user, onBack }) {
           <section className="analytics-card analytics-growth">
             <h2>Growth</h2>
             <div className="analytics-table-wrap">
-              <table className="analytics-table">
+              <table className="analytics-table analytics-table--growth">
                 <thead>
                   <tr><th scope="col" /><th scope="col">Today</th><th scope="col">Last 7 days</th><th scope="col">Last 30 days</th></tr>
                 </thead>
@@ -327,7 +327,7 @@ export default function AdminAnalytics({ user, onBack }) {
               <p className="analytics-empty">No hotels yet.</p>
             ) : (
               <div className="analytics-table-wrap">
-                <table className="analytics-table">
+                <table className="analytics-table analytics-table--hotels">
                   <thead>
                     <tr>
                       <th scope="col">Hotel</th><th scope="col">Owner</th>
@@ -366,7 +366,7 @@ export default function AdminAnalytics({ user, onBack }) {
               <p className="analytics-empty">{userSearch ? 'No users match that search.' : 'No users yet.'}</p>
             ) : (
               <div className="analytics-table-wrap">
-                <table className="analytics-table">
+                <table className="analytics-table analytics-table--users">
                   <thead>
                     <tr>
                       <th scope="col">User</th><th scope="col">Hotel</th>

@@ -202,8 +202,30 @@
 }
 
 .analytics-table-wrap {
+  max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  /* Visible affordance when a table still needs sideways scrolling:
+     a thin scrollbar plus a soft fade on the right edge. */
+  scrollbar-width: thin;
+  scrollbar-color: #c9d2c2 transparent;
+  background:
+    linear-gradient(to right, #fffefa 30%, rgba(255, 254, 250, 0)) left center,
+    linear-gradient(to left, #fffefa 30%, rgba(255, 254, 250, 0)) right center,
+    radial-gradient(farthest-side at 0 50%, rgba(23, 61, 53, 0.14), rgba(23, 61, 53, 0)) left center,
+    radial-gradient(farthest-side at 100% 50%, rgba(23, 61, 53, 0.14), rgba(23, 61, 53, 0)) right center;
+  background-repeat: no-repeat;
+  background-size: 28px 100%, 28px 100%, 12px 100%, 12px 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+
+.analytics-table-wrap::-webkit-scrollbar {
+  height: 6px;
+}
+
+.analytics-table-wrap::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: #c9d2c2;
 }
 
 .analytics-table {
@@ -498,6 +520,56 @@
 
   .analytics-bars {
     height: 140px;
+  }
+}
+
+/* Phones and narrow windows: fit every table column on screen instead of
+   clipping the right-hand columns behind an invisible swipe. */
+@media (max-width: 640px) {
+  .analytics-card {
+    min-width: 0;
+  }
+
+  .analytics-table,
+  .analytics-growth .analytics-table {
+    min-width: 0;
+    table-layout: fixed;
+    font-size: 12px;
+  }
+
+  .analytics-table th,
+  .analytics-table td {
+    padding: 8px 6px;
+    overflow-wrap: anywhere;
+  }
+
+  .analytics-table thead th {
+    font-size: 9px;
+    letter-spacing: 0.04em;
+  }
+
+  /* Growth: label + Today / Last 7 days / Last 30 days */
+  .analytics-table--growth th:first-child {
+    width: 34%;
+  }
+
+  /* Top hotels: Hotel / Owner / Rooms / Bookings / Revenue */
+  .analytics-table--hotels th:nth-child(1) { width: 26%; }
+  .analytics-table--hotels th:nth-child(2) { width: 26%; }
+  .analytics-table--hotels th:nth-child(3) { width: 13%; }
+  .analytics-table--hotels th:nth-child(4) { width: 16%; }
+  .analytics-table--hotels th:nth-child(5) { width: 19%; }
+
+  /* Recent users: User / Hotel / Rooms / Bookings / Joined */
+  .analytics-table--users th:nth-child(1) { width: 30%; }
+  .analytics-table--users th:nth-child(2) { width: 24%; }
+  .analytics-table--users th:nth-child(3) { width: 12%; }
+  .analytics-table--users th:nth-child(4) { width: 15%; }
+  .analytics-table--users th:nth-child(5) { width: 19%; }
+
+  .analytics-feed time {
+    white-space: normal;
+    text-align: right;
   }
 }
 
