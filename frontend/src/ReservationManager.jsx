@@ -169,15 +169,22 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
 
   const updateBookingForm = (field) => (event) => {
     const value = event.target.value
-    setBookingForm((current) => {
-      const next = { ...current, [field]: value }
-      if (field === 'checkInDate' && value && next.checkOutDate <= value) {
-        next.checkOutDate = addOneDay(value)
-      }
-      return next
-    })
+    const next = { ...bookingForm, [field]: value }
+    if (field === 'checkInDate' && value && next.checkOutDate <= value) {
+      next.checkOutDate = addOneDay(value)
+    }
+    setBookingForm(next)
+    // No min attribute on the date inputs: native pickers clamp past dates
+    // silently, so validation here is what gives the user explicit feedback.
     if (field === 'checkInDate' && value && value < localDateValue(new Date())) {
       setFormError('Arrival cannot be in the past. Choose today or a future date.')
+    } else if (
+      field === 'checkOutDate'
+      && value
+      && next.checkInDate
+      && value <= next.checkInDate
+    ) {
+      setFormError('Departure must be after arrival.')
     } else {
       setFormError('')
     }
@@ -488,14 +495,30 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
                   <input id="booking-phone" type="tel" autoComplete="tel" pattern="[+()\-\s0-9]{7,20}" maxLength="32" value={bookingForm.guestPhone} onChange={updateBookingForm('guestPhone')} />
                 </div>
               </div>
-              <div className="room-form-row">
+              <div className="room-form-row booking-date-row">
                 <div>
                   <label htmlFor="booking-check-in">Arrival</label>
-                  <input id="booking-check-in" type="date" min={todayValue} value={bookingForm.checkInDate} onChange={updateBookingForm('checkInDate')} required />
+                  <input
+                    id="booking-check-in"
+                    type="date"
+                    value={bookingForm.checkInDate}
+                    onChange={updateBookingForm('checkInDate')}
+                    aria-invalid={Boolean(formError)}
+                    aria-describedby={formError ? 'booking-form-error' : undefined}
+                    required
+                  />
                 </div>
                 <div>
                   <label htmlFor="booking-check-out">Departure</label>
-                  <input id="booking-check-out" type="date" min={addOneDay(bookingForm.checkInDate)} value={bookingForm.checkOutDate} onChange={updateBookingForm('checkOutDate')} required />
+                  <input
+                    id="booking-check-out"
+                    type="date"
+                    value={bookingForm.checkOutDate}
+                    onChange={updateBookingForm('checkOutDate')}
+                    aria-invalid={Boolean(formError)}
+                    aria-describedby={formError ? 'booking-form-error' : undefined}
+                    required
+                  />
                 </div>
               </div>
               <div className="room-form-row booking-form-bottom">
@@ -514,7 +537,7 @@ function ReservationManager({ user, rooms, locale, formatRate, initialRoomId, on
                 </div>
                 <p className="booking-total">{formatRate(bookingTotal)}<small> estimated total</small></p>
               </div>
-              {formError && <p className="form-error" role="alert">{formError}</p>}
+              {formError && <p className="form-error" id="booking-form-error" role="alert">{formError}</p>}
               <div className="room-form-actions">
                 <button className="cancel-room-button" type="button" onClick={() => setIsBookingOpen(false)} disabled={isSavingBooking}>Cancel</button>
                 <button className="add-room-button" type="submit" disabled={isSavingBooking || rooms.length === 0}>

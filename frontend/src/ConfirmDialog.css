@@ -1,0 +1,120 @@
+/*
+ * Self-contained styles for ConfirmDialog. The dialog is used both in the
+ * lazy-loaded dashboard and in App (hotel settings / onboarding sign-out),
+ * where RoomDashboard.css may not be loaded yet, so it cannot rely on the
+ * dashboard stylesheet. Everything is scoped under .confirm-backdrop.
+ */
+.confirm-backdrop {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: 20px;
+  background: rgb(21 42 34 / 48%);
+}
+
+.confirm-backdrop .confirm-modal {
+  position: relative;
+  width: min(100%, 400px);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 30px;
+  border: 1px solid #efeee6;
+  border-radius: 8px;
+  background: #fffefa;
+  box-shadow: 0 24px 70px rgb(16 34 27 / 22%);
+}
+
+.confirm-backdrop .confirm-modal h2 {
+  margin: 0;
+  color: #203d34;
+  font-family: var(--serif);
+  font-size: 29px;
+  font-weight: 400;
+  letter-spacing: -0.04em;
+}
+
+.confirm-backdrop .confirm-message {
+  margin: 7px 0 6px;
+  color: #4c554e;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.confirm-backdrop .confirm-error {
+  margin: 10px 0 0;
+  color: #a6534c;
+  font-size: 13px;
+}
+
+.confirm-backdrop .confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 20px;
+}
+
+.confirm-backdrop .cancel-room-button,
+.confirm-backdrop .add-room-button,
+.confirm-backdrop .confirm-danger-button {
+  display: inline-flex;
+  min-height: 41px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.confirm-backdrop .cancel-room-button {
+  border: 1px solid #e0e2da;
+  background: #fffefa;
+  color: #69736a;
+}
+
+.confirm-backdrop .cancel-room-button:hover:not(:disabled) {
+  background: #f6f7f2;
+}
+
+.confirm-backdrop .add-room-button {
+  border: 1px solid #285d4f;
+  background: #285d4f;
+  color: #fffefa;
+}
+
+.confirm-backdrop .add-room-button:hover:not(:disabled) {
+  background: #204e42;
+}
+
+.confirm-backdrop .confirm-danger-button {
+  border: 1px solid #9c4a3c;
+  background: #9c4a3c;
+  color: #fff7f2;
+}
+
+.confirm-backdrop .confirm-danger-button:hover:not(:disabled) {
+  background: #863d30;
+}
+
+.confirm-backdrop .cancel-room-button:disabled,
+.confirm-backdrop .add-room-button:disabled,
+.confirm-backdrop .confirm-danger-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+@media (max-width: 420px) {
+  .confirm-backdrop {
+    padding: 12px;
+  }
+
+  .confirm-backdrop .confirm-modal {
+    padding: 27px 21px 21px;
+  }
+}

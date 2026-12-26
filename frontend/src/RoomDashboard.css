@@ -980,6 +980,7 @@
   z-index: 20;
   inset: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: 20px;
   background: rgb(21 42 34 / 48%);
@@ -988,6 +989,8 @@
 .room-modal {
   position: relative;
   width: min(100%, 440px);
+  min-width: 0;
+  max-width: 100%;
   padding: 30px;
   border: 1px solid #efeee6;
   border-radius: 8px;
@@ -1233,7 +1236,12 @@
 
 .room-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+}
+
+.room-form > * {
+  min-width: 0;
 }
 
 .room-form label {
@@ -1281,9 +1289,45 @@
   gap: 8px;
 }
 
+/*
+ * iOS Safari gives date inputs an intrinsic minimum width (formatted value
+ * plus its own internal padding) and does not shrink them to fit a narrow
+ * grid column, even with min-width: 0 / max-width: 100%. Removing the
+ * native appearance makes the field honour width: 100% like a text input;
+ * tapping it still opens the native date picker, and desktop browsers keep
+ * their calendar indicator.
+ */
 .room-form input[type='date'] {
+  display: block;
+  width: 100%;
   min-width: 0;
   max-width: 100%;
+  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
+  line-height: normal;
+}
+
+.room-form input[type='date']::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: left;
+}
+
+.room-form input[type='date']::-webkit-calendar-picker-indicator {
+  margin-left: auto;
+  cursor: pointer;
+  opacity: 0.65;
+}
+
+/*
+ * Stack Arrival/Departure well before the general 420px breakpoint: in the
+ * two-column row the Arrival column is only ~140-190px wide on common
+ * phones (421-560px), narrower than a date field can render on iOS.
+ */
+@media (max-width: 560px) {
+  .booking-date-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .form-hint {
@@ -1743,45 +1787,3 @@
   font-size: 13px;
 }
 
-/* Styled confirmation dialog (replaces window.confirm) */
-.confirm-backdrop {
-  z-index: 30;
-}
-
-.confirm-modal {
-  width: min(100%, 400px);
-}
-
-.confirm-message {
-  margin-bottom: 6px;
-}
-
-.confirm-error {
-  margin-top: 10px;
-}
-
-.confirm-actions {
-  margin-top: 20px;
-}
-
-.confirm-danger-button {
-  min-height: 39px;
-  padding: 0 16px;
-  border: 1px solid #9c4a3c;
-  border-radius: 4px;
-  background: #9c4a3c;
-  color: #fff7f2;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.confirm-danger-button:hover:not(:disabled) {
-  background: #863d30;
-}
-
-.confirm-danger-button:disabled {
-  cursor: wait;
-  opacity: 0.65;
-}

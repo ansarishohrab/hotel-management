@@ -8,6 +8,7 @@ import {
 } from '@firebase/auth'
 import { auth, missingFirebaseVariables } from './firebase'
 import { ApiError, getOnboarding, logActivity, saveHotel, saveProfile } from './api'
+import { ConfirmDialog } from './ConfirmDialog'
 import { useFocusTrap, useToast } from './ux'
 
 // Lazy-load the dashboard so the auth screen ships a smaller initial bundle.
@@ -194,6 +195,8 @@ function App() {
   const [fieldErrors, setFieldErrors] = useState({})
   const [legalKind, setLegalKind] = useState(null)
   const [isEditingHotel, setIsEditingHotel] = useState(false)
+  const [isSignOutConfirmOpen, setIsSignOutConfirmOpen] = useState(false)
+  const [isSigningOut, setIsSigningOut] = useState(false)
   const hotelSnapshotRef = useRef(null)
   const { showToast, toastElement } = useToast()
   const authModeRef = useRef('signup')
@@ -510,6 +513,7 @@ function App() {
 
   const handleSignOut = async () => {
     setError('')
+    setIsSigningOut(true)
 
     try {
       if (user) await recordAuthActivity(user, 'auth.sign_out')
@@ -524,6 +528,9 @@ function App() {
       setStep('auth')
     } catch (firebaseError) {
       setError(getFirebaseErrorMessage(firebaseError, 'Could not sign out.'))
+    } finally {
+      setIsSigningOut(false)
+      setIsSignOutConfirmOpen(false)
     }
   }
 
@@ -604,8 +611,13 @@ function App() {
         <div className="form-top">
           <span className="mobile-brand d-lg-none"><BrandMark onClick={goHome} /></span>
           {user ? (
-            <button className="text-button header-signout" type="button" onClick={handleSignOut}>
-              Sign out
+            <button
+              className="text-button header-signout"
+              type="button"
+              onClick={() => setIsSignOutConfirmOpen(true)}
+              disabled={isSigningOut}
+            >
+              {isSigningOut ? 'Signing out…' : 'Sign out'}
             </button>
           ) : (
             <button
@@ -942,6 +954,16 @@ function App() {
       </section>
       </div>
       {legalKind && <LegalModal kind={legalKind} onClose={() => setLegalKind(null)} />}
+      {isSignOutConfirmOpen && (
+        <ConfirmDialog
+          title="Sign out of Roombook?"
+          message="You can sign back in any time with your email and password."
+          confirmLabel="Sign out"
+          pending={isSigningOut}
+          onConfirm={handleSignOut}
+          onCancel={() => setIsSignOutConfirmOpen(false)}
+        />
+      )}
       {toastElement}
     </main>
   )
