@@ -729,7 +729,7 @@
 }
 
 /* On phones the logo and the auth toggle compete for one row and the
-   toggle text breaks mid-phrase ("New to / Roombook?", "Create /
+   toggle text breaks mid-phrase ("New to / Roomchart?", "Create /
    account"). Give the toggle its own full-width line under the logo so
    the whole phrase fits on one line down to 320px. The sign-out state
    keeps logo + button on one row (it is short enough to fit). */
@@ -910,7 +910,7 @@
   cursor: pointer;
 }
 
-.roombook-toast {
+.roomchart-toast {
   position: fixed;
   z-index: 40;
   right: 20px;
@@ -927,7 +927,7 @@
   font-size: 14px;
 }
 
-.roombook-toast button {
+.roomchart-toast button {
   padding: 4px 6px;
   border: 0;
   background: transparent;

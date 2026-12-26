@@ -1,6 +1,6 @@
-# Roombook
+# Roomchart
 
-Roombook is the simple digital register for independent hotels — a hotel property-management system for rooms, reservations, and guest check-in/check-out, developed one verified feature at a time.
+Roomchart — every room, at a glance. It is the simple digital register for independent hotels — a hotel property-management system for rooms, reservations, and guest check-in/check-out, developed one verified feature at a time.
 
 ## Current scaffold
 

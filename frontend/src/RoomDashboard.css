@@ -1772,7 +1772,7 @@
   font-size: 12px;
 }
 
-.roombook-toast {
+.roomchart-toast {
   position: fixed;
   z-index: 40;
   right: 20px;
@@ -1789,7 +1789,7 @@
   font-size: 14px;
 }
 
-.roombook-toast button {
+.roomchart-toast button {
   padding: 4px 6px;
   border: 0;
   background: transparent;
