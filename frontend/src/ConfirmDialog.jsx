@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useFocusTrap } from './ux'
+import './ConfirmDialog.css'
 
 // Styled confirmation dialog replacing window.confirm, with focus trap,
 // Escape/backdrop dismissal, and an optional inline error (e.g. when the
