@@ -12,6 +12,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { useFocusTrap, useToast } from './ux'
 
 // Lazy-load the dashboard so the auth screen ships a smaller initial bundle.
+const LandingPage = lazy(() => import('./LandingPage'))
 const RoomDashboard = lazy(() => import('./RoomDashboard'))
 const AdminAnalytics = lazy(() => import('./AdminAnalytics'))
 
@@ -206,6 +207,7 @@ function App() {
   const [isEditingHotel, setIsEditingHotel] = useState(false)
   const [isSignOutConfirmOpen, setIsSignOutConfirmOpen] = useState(false)
   const [showAnalytics, setShowAnalytics] = useState(isAdminAnalyticsRoute)
+  const [showLanding, setShowLanding] = useState(true)
   const [isSigningOut, setIsSigningOut] = useState(false)
   const hotelSnapshotRef = useRef(null)
   const { showToast, toastElement } = useToast()
@@ -524,9 +526,15 @@ function App() {
   const goHome = () => {
     setLegalKind(null)
     if (!user) {
-      switchAuthMode('signup')
+      setShowLanding(true)
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
+  }
+
+  const openAuth = (mode) => {
+    switchAuthMode(mode)
+    setShowLanding(false)
+    window.scrollTo({ top: 0 })
   }
 
   const startEditingHotel = () => {
@@ -553,6 +561,7 @@ function App() {
     const signedOutEmail = user?.email || authEmail
     authModeRef.current = 'login'
     setAuthMode('login')
+    setShowLanding(false)
     if (signedOutEmail) setAuthEmail(signedOutEmail)
 
     try {
@@ -617,6 +626,22 @@ function App() {
             onProfileUpdated={setProfile}
           />
         </Suspense>
+        {toastElement}
+      </>
+    )
+  }
+
+  if (!isCheckingSession && !user && step === 'auth' && showLanding && !showAnalytics) {
+    return (
+      <>
+        <Suspense fallback={<div className="config-screen" role="status">Loading Roomchart…</div>}>
+          <LandingPage
+            onStart={() => openAuth('signup')}
+            onLogin={() => openAuth('login')}
+            onLegal={setLegalKind}
+          />
+        </Suspense>
+        {legalKind && <LegalModal kind={legalKind} onClose={() => setLegalKind(null)} />}
         {toastElement}
       </>
     )
