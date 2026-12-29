@@ -1,0 +1,17 @@
+{
+  "name": "Roomchart — Hotel Management",
+  "short_name": "Roomchart",
+  "description": "Every room, at a glance. Simple hotel management for small and independent hotels.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#153931",
+  "theme_color": "#153931",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

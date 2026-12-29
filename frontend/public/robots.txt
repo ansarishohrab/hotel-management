@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://hotel-management-frontend-x1mk.onrender.com/sitemap.xml
