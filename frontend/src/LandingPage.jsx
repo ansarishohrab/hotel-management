@@ -38,6 +38,7 @@ export default function LandingPage({ onStart, onLogin, onLegal }) {
       <header className="landing-nav">
         <span className="landing-brand">roomchart<span>.</span></span>
         <nav aria-label="Landing">
+          <a href="#demo">Demo</a>
           <a href="#features">Features</a>
           <a href="#how">Kaise kaam karta hai</a>
           <a href="#faq">Sawaal</a>
@@ -75,6 +76,31 @@ export default function LandingPage({ onStart, onLogin, onLegal }) {
             ))}
           </div>
           <p className="landing-preview-foot">3 available · 2 occupied · 1 cleaning</p>
+        </div>
+      </section>
+
+      <section id="demo" className="landing-section landing-demo">
+        <div className="landing-demo-copy">
+          <h2>Ek minute mein demo dekho</h2>
+          <p className="landing-section-sub">
+            Account banana, hotel setup, rooms add karna aur booking lena —
+            poora flow is chhoti si video mein. Koi lamba training nahi,
+            seedha kaam ki baat.
+          </p>
+          <button type="button" className="landing-cta" onClick={onStart}>Start free trial →</button>
+          <p className="landing-note">Free trial · Card nahi chahiye</p>
+        </div>
+        <div className="landing-demo-phone">
+          <video
+            controls
+            playsInline
+            preload="none"
+            poster="/roomchart-demo-poster.jpg"
+            aria-label="Roomchart demo video — account, setup, rooms aur booking"
+          >
+            <source src="/roomchart-demo.mp4" type="video/mp4" />
+            Aapka browser video nahi chala pa raha.
+          </video>
         </div>
       </section>
 

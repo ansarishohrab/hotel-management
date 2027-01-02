@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "postbuild": "node scripts/generate-og-image.mjs"
+    "postbuild": "node scripts/generate-og-image.mjs && node scripts/generate-demo-video.mjs"
   },
   "dependencies": {
     "@firebase/app": "^0.16.7",
