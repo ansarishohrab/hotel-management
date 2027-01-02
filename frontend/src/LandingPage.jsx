@@ -16,6 +16,8 @@ const steps = [
 ]
 
 const faqs = [
+  ['Hotel management software kya hota hai?', 'Hotel management software (hotel PMS) ek digital system hai jisme rooms, reservations, check-in, check-out aur cleaning status ek jagah manage hota hai. Roomchart chhote hotels, guest houses aur lodges ke liye bana simple hotel PMS hai jo phone par chalta hai.'],
+  ['Chhote hotel ke liye kaunsa software sahi hai?', '10–40 rooms wale independent hotel, guest house ya lodge ke liye simple software sahi hai jo staff jaldi seekh le. Roomchart mein rooms, booking, check-in, check-out aur cleaning status ek screen par dikhta hai, bina bade PMS ki uljhan ke.'],
   ['Free trial kaise shuru karun?', 'Upar "Start free trial" dabao, email-password se account banao, apne hotel ki details daalo — bas, aap ready hain.'],
   ['Kya ye phone par chalega?', 'Haan. Roomchart phone, tablet aur computer — teeno par browser mein chalta hai. Koi app install nahi karna.'],
   ['Mera data safe hai?', 'Aapka account password Firebase Authentication se protected hai, aur aapke hotel ka data sirf aapke account se khulta hai.'],
@@ -51,12 +53,13 @@ export default function LandingPage({ onStart, onLogin, onLegal }) {
 
       <section className="landing-hero">
         <div className="landing-hero-copy">
-          <p className="landing-eyebrow">SMALL HOTELS · GUEST HOUSES · LODGES</p>
+          <p className="landing-eyebrow">HOTEL MANAGEMENT SOFTWARE · SMALL HOTELS IN INDIA</p>
           <h1>Every room,<br />at a glance.</h1>
           <p className="landing-sub">
-            Roomchart chhote hotels ke liye simple digital register hai —
-            rooms, reservations, check-in aur check-out, sab ek screen par.
-            Paper register aur Excel ki uljhan khatam.
+            Roomchart India ke chhote hotels, guest houses aur lodges ke
+            liye simple hotel management software hai — rooms, reservations,
+            check-in, check-out aur cleaning status, sab ek screen par, phone
+            se. Paper register aur Excel ki uljhan khatam.
           </p>
           <div className="landing-hero-actions">
             <button type="button" className="landing-cta" onClick={onStart}>Start free trial →</button>
@@ -105,7 +108,7 @@ export default function LandingPage({ onStart, onLogin, onLegal }) {
       </section>
 
       <section id="features" className="landing-section">
-        <h2>Hotel chalana, bina uljhan ke</h2>
+        <h2>Small hotel software — hotel chalana, bina uljhan ke</h2>
         <p className="landing-section-sub">Jo kaam roz front desk par hota hai, wahi Roomchart asaan karta hai.</p>
         <div className="landing-grid">
           {features.map(([title, text]) => (
@@ -126,12 +129,25 @@ export default function LandingPage({ onStart, onLogin, onLegal }) {
       </section>
 
       <section className="landing-section">
-        <h2>Kis ke liye hai Roomchart?</h2>
+        <h2>Guest house, lodge aur small hotel ke liye hotel PMS</h2>
         <p className="landing-who">
           10–40 rooms wale independent hotels, guest houses aur lodges —
           khaas taur par unke liye jo abhi register, Excel ya WhatsApp par
           bookings sambhal rahe hain. Bade chain software ki keemat aur
           uljhan ke bina, roz ka kaam saaf aur tez.
+        </p>
+      </section>
+
+      <section className="landing-section">
+        <h2>Hotel management software India mein — simple wala</h2>
+        <p className="landing-who">
+          Bade hotel PMS mein channel manager, reports aur sau settings hoti
+          hain — lekin chhote hotel ko roz sirf ye chahiye: kaun sa room
+          khaali hai, kaun sa guest aaya, kaun sa room saaf hua. Roomchart
+          wahi kaam ek screen par karta hai: room management, hotel booking
+          aur reservations, front desk check-in/check-out aur housekeeping
+          status. Koi computer zaroori nahi, staff ko Hindi-English mein
+          samajh aa jata hai, aur setup kuch minute ka hai.
         </p>
       </section>
 
